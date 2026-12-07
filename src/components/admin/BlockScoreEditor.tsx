@@ -11,13 +11,19 @@ import {
 import {
   calculateUnacPenalty,
   DEFAULT_ACTITUDINAL_PUNTAJES,
+  UNAC_MULTIBLOQUE_COURSES,
 } from "@/lib/scoreCalculator";
-import type { ClaveAlternativa, PuntajesActitudinales } from "@/types/database";
+import type {
+  ClaveAlternativa,
+  PesosUnacMultiBloque,
+  PuntajesActitudinales,
+} from "@/types/database";
 
 const CLAVE_OPTIONS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
 
 export type SimulacroTemplateId =
   | "personalizado"
+  | "unac-multibloque"
   | "unac-bloque-1"
   | "unac-bloque-2"
   | "unac-bloque-3"
@@ -36,6 +42,7 @@ export type BloqueDraft = {
   rango_fin?: number;
   es_actitudinal?: boolean;
   puntajes_actitudinales?: PuntajesActitudinales;
+  pesos_unac?: PesosUnacMultiBloque;
 };
 
 type TemplateCourseSpec = {
@@ -46,6 +53,7 @@ type TemplateCourseSpec = {
   penalidad_unac?: boolean;
   es_actitudinal?: boolean;
   puntajes_actitudinales?: PuntajesActitudinales;
+  pesos_unac?: PesosUnacMultiBloque;
 };
 
 export type SimulacroTemplateOption = {
@@ -57,25 +65,11 @@ export type SimulacroTemplateOption = {
 
 export const SIMULACRO_TEMPLATES: SimulacroTemplateOption[] = [
   {
-    id: "unac-bloque-1",
-    label: "UNAC — Bloque I (Ingeniería/Ciencias) [100 pts]",
+    id: "unac-multibloque",
+    label: "UNAC — Multi-Bloque Simultáneo (Bloque I, II y III) [100 pts]",
     description:
-      "14 cursos (100 preg.): Ciencias/Mat. 1.33, Básicas/Hum. 1.00, Aptitud 0.67 (-25% contra).",
-    areaSugerida: "UNAC — Bloque I (Ingeniería/Ciencias)",
-  },
-  {
-    id: "unac-bloque-2",
-    label: "UNAC — Bloque II (Empresariales) [100 pts]",
-    description:
-      "14 cursos (100 preg.): Mat. 0.67, Trig. 0.63, Ciencias 1.00, Letras 2.00, Aptitud 0.67 (-25% contra).",
-    areaSugerida: "UNAC — Bloque II (Empresariales)",
-  },
-  {
-    id: "unac-bloque-3",
-    label: "UNAC — Bloque III (Salud/Educación) [100 pts]",
-    description:
-      "14 cursos (100 preg.): Mat. 0.67, Trig. 0.63, Ciencias 1.50, Letras 1.50, Aptitud 0.67 (-25% contra).",
-    areaSugerida: "UNAC — Bloque III (Salud/Educación)",
+      "Calcula simultáneamente los 3 puntajes UNAC (Ing./Cienc., Empresariales y Salud/Educ.) según el curso de cada pregunta, con -25% por error.",
+    areaSugerida: "UNAC — Multi-Bloque (Bloques I, II y III)",
   },
   {
     id: "unmsm-ordinario",
@@ -89,6 +83,27 @@ export const SIMULACRO_TEMPLATES: SimulacroTemplateOption[] = [
     label: "Personalizado / Libre",
     description: "Configuración manual por bloques y pesos editables.",
     areaSugerida: "GENERAL",
+  },
+  {
+    id: "unac-bloque-1",
+    label: "UNAC — Solo Bloque I (Ing./Cienc.) [100 pts]",
+    description:
+      "14 cursos (100 preg.): Ciencias/Mat. 1.33, Básicas/Hum. 1.00, Aptitud 0.67 (-25% contra).",
+    areaSugerida: "UNAC — Bloque I (Ingeniería/Ciencias)",
+  },
+  {
+    id: "unac-bloque-2",
+    label: "UNAC — Solo Bloque II (Empresariales) [100 pts]",
+    description:
+      "14 cursos (100 preg.): Mat. 0.67, Trig. 0.63, Ciencias 1.00, Letras 2.00, Aptitud 0.67 (-25% contra).",
+    areaSugerida: "UNAC — Bloque II (Empresariales)",
+  },
+  {
+    id: "unac-bloque-3",
+    label: "UNAC — Solo Bloque III (Salud/Educación) [100 pts]",
+    description:
+      "14 cursos (100 preg.): Mat. 0.67, Trig. 0.63, Ciencias 1.50, Letras 1.50, Aptitud 0.67 (-25% contra).",
+    areaSugerida: "UNAC — Bloque III (Salud/Educación)",
   },
 ];
 
@@ -160,6 +175,7 @@ function buildBlocksFromSpecs(specs: TemplateCourseSpec[]): BloqueDraft[] {
       puntajes_actitudinales: spec.puntajes_actitudinales
         ? { ...spec.puntajes_actitudinales }
         : undefined,
+      pesos_unac: spec.pesos_unac ? { ...spec.pesos_unac } : undefined,
     };
   });
 }
@@ -167,6 +183,18 @@ function buildBlocksFromSpecs(specs: TemplateCourseSpec[]): BloqueDraft[] {
 export function buildTemplateBloques(
   templateId: SimulacroTemplateId
 ): BloqueDraft[] {
+  if (templateId === "unac-multibloque") {
+    return buildBlocksFromSpecs(
+      UNAC_MULTIBLOQUE_COURSES.map((course) => ({
+        nombre: course.nombre,
+        cantidad: course.cantidad,
+        puntos_favor: course.b1,
+        penalidad_unac: true,
+        pesos_unac: { b1: course.b1, b2: course.b2, b3: course.b3 },
+      }))
+    );
+  }
+
   if (
     templateId === "unac-bloque-1" ||
     templateId === "unac-bloque-2" ||
@@ -283,16 +311,20 @@ export function BlockScoreEditor({
 
   function handleAddBlock() {
     const nextNumber = bloques.length + 1;
+    const useMultiBloque =
+      selectedTemplateId === "unac-multibloque" ||
+      bloques.some((b) => Boolean(b.pesos_unac));
     const next = reindexBlocks([
       ...bloques,
       {
         tempId: createBlockTempId(),
         nombre: `Bloque ${nextNumber}`,
         orden: nextNumber,
-        puntos_favor: 20,
-        puntos_contra: 0,
+        puntos_favor: useMultiBloque ? 1 : 20,
+        puntos_contra: useMultiBloque ? calculateUnacPenalty(1) : 0,
         puntos_blanco: 0,
-        penalidad_unac: false,
+        penalidad_unac: useMultiBloque,
+        ...(useMultiBloque ? { pesos_unac: { b1: 1, b2: 1, b3: 1 } } : {}),
       },
     ]);
     onChange(next);
@@ -308,6 +340,7 @@ export function BlockScoreEditor({
       puntajes_actitudinales: source.puntajes_actitudinales
         ? { ...source.puntajes_actitudinales }
         : undefined,
+      pesos_unac: source.pesos_unac ? { ...source.pesos_unac } : undefined,
     };
     const nextList = [...bloques];
     nextList.splice(index + 1, 0, copy);
@@ -348,6 +381,10 @@ export function BlockScoreEditor({
     (t) => t.id === selectedTemplateId
   );
 
+  const isMultiBloqueActive =
+    selectedTemplateId === "unac-multibloque" ||
+    bloques.some((b) => Boolean(b.pesos_unac));
+
   const templateSummary = bloques.reduce(
     (acc, b) => {
       const count = b.cantidad_preguntas ?? 0;
@@ -358,9 +395,12 @@ export function BlockScoreEditor({
       return {
         preguntas: acc.preguntas + count,
         puntos: acc.puntos + count * maxPerQ,
+        b1: acc.b1 + count * (b.pesos_unac?.b1 ?? b.puntos_favor),
+        b2: acc.b2 + count * (b.pesos_unac?.b2 ?? b.puntos_favor),
+        b3: acc.b3 + count * (b.pesos_unac?.b3 ?? b.puntos_favor),
       };
     },
-    { preguntas: 0, puntos: 0 }
+    { preguntas: 0, puntos: 0, b1: 0, b2: 0, b3: 0 }
   );
 
   return (
@@ -394,8 +434,9 @@ export function BlockScoreEditor({
           </div>
           {templateSummary.preguntas > 0 ? (
             <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-800 shadow-2xs">
-              Meta plantilla: {templateSummary.preguntas} preg. ·{" "}
-              {templateSummary.puntos.toFixed(2)} pts máx.
+              {isMultiBloqueActive
+                ? `Meta: ${templateSummary.preguntas} preg. · B1: ${templateSummary.b1.toFixed(2)} · B2: ${templateSummary.b2.toFixed(2)} · B3: ${templateSummary.b3.toFixed(2)} pts`
+                : `Meta plantilla: ${templateSummary.preguntas} preg. · ${templateSummary.puntos.toFixed(2)} pts máx.`}
             </span>
           ) : null}
         </div>
@@ -457,6 +498,11 @@ export function BlockScoreEditor({
                   {bloque.es_actitudinal ? (
                     <span className="inline-flex h-7 items-center rounded-lg bg-amber-100 px-2.5 text-xs font-bold text-amber-900">
                       Actitudinal UNMSM
+                    </span>
+                  ) : null}
+                  {bloque.pesos_unac ? (
+                    <span className="inline-flex h-7 items-center rounded-lg bg-emerald-100 px-2.5 text-xs font-bold text-emerald-900">
+                      Multi-Bloque I/II/III
                     </span>
                   ) : null}
                 </div>
@@ -533,6 +579,14 @@ export function BlockScoreEditor({
                       const nextFavor = Number.isFinite(parsed) ? parsed : 0;
                       handleUpdate(bloque.tempId, {
                         puntos_favor: nextFavor,
+                        ...(bloque.pesos_unac
+                          ? {
+                              pesos_unac: {
+                                ...bloque.pesos_unac,
+                                b1: nextFavor,
+                              },
+                            }
+                          : {}),
                       });
                     }}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
@@ -668,6 +722,83 @@ export function BlockScoreEditor({
                   Mixto (+10 / -0.5 / 0)
                 </button>
               </div>
+
+              {bloque.pesos_unac ? (
+                <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                  <p className="text-xs font-bold text-emerald-950">
+                    Pesos Simultáneos UNAC por Bloque (Penalidad -25% automática
+                    por error · 0 blanco)
+                  </p>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-emerald-900">
+                        Bloque I (Ing./Cienc.)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={bloque.pesos_unac.b1}
+                        onChange={(event) => {
+                          const parsed = Number.parseFloat(event.target.value);
+                          const val = Number.isFinite(parsed) ? parsed : 0;
+                          handleUpdate(bloque.tempId, {
+                            puntos_favor: val,
+                            puntos_contra: calculateUnacPenalty(val),
+                            penalidad_unac: true,
+                            pesos_unac: { ...bloque.pesos_unac!, b1: val },
+                          });
+                        }}
+                        className="min-h-[42px] w-full rounded-lg border border-emerald-300 bg-white px-2.5 text-sm font-bold text-slate-900"
+                      />
+                      <span className="mt-0.5 block font-mono text-[11px] text-red-700">
+                        Contra: {calculateUnacPenalty(bloque.pesos_unac.b1)}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-emerald-900">
+                        Bloque II (Empresariales)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={bloque.pesos_unac.b2}
+                        onChange={(event) => {
+                          const parsed = Number.parseFloat(event.target.value);
+                          const val = Number.isFinite(parsed) ? parsed : 0;
+                          handleUpdate(bloque.tempId, {
+                            pesos_unac: { ...bloque.pesos_unac!, b2: val },
+                          });
+                        }}
+                        className="min-h-[42px] w-full rounded-lg border border-emerald-300 bg-white px-2.5 text-sm font-bold text-slate-900"
+                      />
+                      <span className="mt-0.5 block font-mono text-[11px] text-red-700">
+                        Contra: {calculateUnacPenalty(bloque.pesos_unac.b2)}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-emerald-900">
+                        Bloque III (Salud/Educ.)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={bloque.pesos_unac.b3}
+                        onChange={(event) => {
+                          const parsed = Number.parseFloat(event.target.value);
+                          const val = Number.isFinite(parsed) ? parsed : 0;
+                          handleUpdate(bloque.tempId, {
+                            pesos_unac: { ...bloque.pesos_unac!, b3: val },
+                          });
+                        }}
+                        className="min-h-[42px] w-full rounded-lg border border-emerald-300 bg-white px-2.5 text-sm font-bold text-slate-900"
+                      />
+                      <span className="mt-0.5 block font-mono text-[11px] text-red-700">
+                        Contra: {calculateUnacPenalty(bloque.pesos_unac.b3)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               {bloque.es_actitudinal ? (
                 <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/70 p-3">

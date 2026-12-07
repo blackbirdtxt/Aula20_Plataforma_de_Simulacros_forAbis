@@ -145,13 +145,21 @@ export function applyTemplateBlocksToQuestion(
 
   const targetBlock = matchedByRange ?? matchedByCourse;
   const nextBloqueId = targetBlock?.tempId ?? fallbackBlockId;
+  const nextAlternativas = { ...question.alternativas };
+
+  if (targetBlock?.pesos_unac) {
+    nextAlternativas._pesos_unac = { ...targetBlock.pesos_unac };
+    if (!nextAlternativas._curso?.trim() && targetBlock.nombre.trim()) {
+      nextAlternativas._curso = targetBlock.nombre.trim();
+    }
+  }
 
   if (targetBlock?.es_actitudinal) {
     return {
       ...question,
       bloque_temp_id: nextBloqueId,
       alternativas: {
-        ...question.alternativas,
+        ...nextAlternativas,
         _actitudinal: true,
         _puntajes: {
           ...(targetBlock.puntajes_actitudinales ?? DEFAULT_ACTITUDINAL_PUNTAJES),
@@ -163,6 +171,7 @@ export function applyTemplateBlocksToQuestion(
   return {
     ...question,
     bloque_temp_id: nextBloqueId,
+    alternativas: nextAlternativas,
   };
 }
 
@@ -339,6 +348,9 @@ export function PdfDropzoneParser({
         alternativas: {
           ...question.alternativas,
           ...(detectedCourse ? { _curso: detectedCourse } : {}),
+          ...(matchedBlock?.pesos_unac
+            ? { _pesos_unac: { ...matchedBlock.pesos_unac } }
+            : {}),
         },
       };
     });

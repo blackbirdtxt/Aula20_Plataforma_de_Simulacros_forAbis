@@ -1,7 +1,13 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
-import { isValidClave } from "@/lib/scoreCalculator";
+import {
+  calculateExamScore,
+  extractUnacScoresFromEntrega,
+  isUnacMultiBloqueSimulacro,
+  isValidClave,
+  type UnacMultiBloqueScores,
+} from "@/lib/scoreCalculator";
 import type {
   Bloque,
   EntregaAlumno,
@@ -66,6 +72,35 @@ function computeColWidths(rows: Array<Array<string | number>>) {
   return widths;
 }
 
+function resolveEntregaUnacScores(params: {
+  entrega: EntregaAlumno;
+  bloques: Bloque[];
+  preguntas?: Pregunta[];
+}): UnacMultiBloqueScores {
+  const extracted = extractUnacScoresFromEntrega(params.entrega);
+  if (extracted) return extracted;
+
+  if (params.preguntas && params.preguntas.length > 0) {
+    const computed = calculateExamScore({
+      bloques: params.bloques,
+      preguntas: params.preguntas,
+      respuestas: params.entrega.respuestas ?? {},
+    });
+    return {
+      puntaje_bloque_1:
+        computed.puntaje_bloque_1 ?? Number(params.entrega.puntaje_total),
+      puntaje_bloque_2: computed.puntaje_bloque_2 ?? 0,
+      puntaje_bloque_3: computed.puntaje_bloque_3 ?? 0,
+    };
+  }
+
+  return {
+    puntaje_bloque_1: Number(params.entrega.puntaje_total),
+    puntaje_bloque_2: 0,
+    puntaje_bloque_3: 0,
+  };
+}
+
 export function exportResultsToExcel(params: {
   simulacro: Simulacro;
   bloques: Bloque[];
@@ -78,69 +113,155 @@ export function exportResultsToExcel(params: {
   const sortedQuestions = [...preguntas].sort(
     (a, b) => a.numero_pregunta - b.numero_pregunta
   );
+  const isMultiBloque = isUnacMultiBloqueSimulacro(preguntas, entregas);
+
+  const scoresByEntregaId = new Map<string, UnacMultiBloqueScores>();
+  if (isMultiBloque) {
+    for (const { entrega } of ranked) {
+      scoresByEntregaId.set(
+        entrega.id,
+        resolveEntregaUnacScores({ entrega, bloques, preguntas })
+      );
+    }
+  }
 
   // Hoja 1: Ranking General
-  const sheet1Header = [
-    "Puesto",
-    "DNI/Código",
-    "Nombre Completo",
-    "Aula/Turno",
-    "Puntaje Total",
-    "Buenas",
-    "Malas",
-    "Blancos",
-    "Reinicios Anti-Trampa",
-    "Fecha/Hora Envío",
-  ];
-  const sheet1Rows = ranked.map(({ puesto, entrega }) => [
-    puesto,
-    entrega.dni_codigo,
-    entrega.nombre_completo,
-    entrega.aula_turno,
-    Number(Number(entrega.puntaje_total).toFixed(3)),
-    entrega.total_buenas,
-    entrega.total_malas,
-    entrega.total_blancos,
-    entrega.reinicios_antitrampa,
-    formatDateTimeExport(entrega.enviado_at),
-  ]);
+  const sheet1Header = isMultiBloque
+    ? [
+        "Puesto",
+        "DNI/Código",
+        "Nombre Completo",
+        "Aula/Turno",
+        "Bloque I (Ing./Cienc.)",
+        "Bloque II (Empresariales)",
+        "Bloque III (Salud/Educ.)",
+        "Buenas",
+        "Malas",
+        "Blancos",
+        "Reinicios Anti-Trampa",
+        "Fecha/Hora Envío",
+      ]
+    : [
+        "Puesto",
+        "DNI/Código",
+        "Nombre Completo",
+        "Aula/Turno",
+        "Puntaje Total",
+        "Buenas",
+        "Malas",
+        "Blancos",
+        "Reinicios Anti-Trampa",
+        "Fecha/Hora Envío",
+      ];
+  const sheet1Rows = ranked.map(({ puesto, entrega }) => {
+    const multi = isMultiBloque ? scoresByEntregaId.get(entrega.id) : undefined;
+    return isMultiBloque && multi
+      ? [
+          puesto,
+          entrega.dni_codigo,
+          entrega.nombre_completo,
+          entrega.aula_turno,
+          Number(multi.puntaje_bloque_1.toFixed(2)),
+          Number(multi.puntaje_bloque_2.toFixed(2)),
+          Number(multi.puntaje_bloque_3.toFixed(2)),
+          entrega.total_buenas,
+          entrega.total_malas,
+          entrega.total_blancos,
+          entrega.reinicios_antitrampa,
+          formatDateTimeExport(entrega.enviado_at),
+        ]
+      : [
+          puesto,
+          entrega.dni_codigo,
+          entrega.nombre_completo,
+          entrega.aula_turno,
+          Number(Number(entrega.puntaje_total).toFixed(3)),
+          entrega.total_buenas,
+          entrega.total_malas,
+          entrega.total_blancos,
+          entrega.reinicios_antitrampa,
+          formatDateTimeExport(entrega.enviado_at),
+        ];
+  });
   const sheet1AoA = [sheet1Header, ...sheet1Rows];
   const ws1 = XLSX.utils.aoa_to_sheet(sheet1AoA);
   ws1["!cols"] = computeColWidths(sheet1AoA);
 
   // Hoja 2: Detalle por Bloques
-  const sheet2Header: string[] = [
-    "Puesto",
-    "DNI/Código",
-    "Nombre Completo",
-    "Aula/Turno",
-    "Puntaje Total",
-  ];
+  const sheet2Header: string[] = isMultiBloque
+    ? [
+        "Puesto",
+        "DNI/Código",
+        "Nombre Completo",
+        "Aula/Turno",
+        "Bloque I (Ing./Cienc.)",
+        "Bloque II (Empresariales)",
+        "Bloque III (Salud/Educ.)",
+      ]
+    : [
+        "Puesto",
+        "DNI/Código",
+        "Nombre Completo",
+        "Aula/Turno",
+        "Puntaje Total",
+      ];
   for (const bloque of sortedBlocks) {
-    sheet2Header.push(
-      `${bloque.nombre} - Buenas`,
-      `${bloque.nombre} - Malas`,
-      `${bloque.nombre} - Puntaje`
-    );
+    if (isMultiBloque) {
+      sheet2Header.push(
+        `${bloque.nombre} - Buenas`,
+        `${bloque.nombre} - Malas`,
+        `${bloque.nombre} - B1`,
+        `${bloque.nombre} - B2`,
+        `${bloque.nombre} - B3`
+      );
+    } else {
+      sheet2Header.push(
+        `${bloque.nombre} - Buenas`,
+        `${bloque.nombre} - Malas`,
+        `${bloque.nombre} - Puntaje`
+      );
+    }
   }
   const sheet2Rows = ranked.map(({ puesto, entrega }) => {
     const detalleMap = new Map(
       (entrega.detalle_bloques ?? []).map((d) => [d.bloque_id, d])
     );
-    const row: Array<string | number> = [
-      puesto,
-      entrega.dni_codigo,
-      entrega.nombre_completo,
-      entrega.aula_turno,
-      Number(Number(entrega.puntaje_total).toFixed(3)),
-    ];
+    const multi = isMultiBloque ? scoresByEntregaId.get(entrega.id) : undefined;
+    const row: Array<string | number> =
+      isMultiBloque && multi
+        ? [
+            puesto,
+            entrega.dni_codigo,
+            entrega.nombre_completo,
+            entrega.aula_turno,
+            Number(multi.puntaje_bloque_1.toFixed(2)),
+            Number(multi.puntaje_bloque_2.toFixed(2)),
+            Number(multi.puntaje_bloque_3.toFixed(2)),
+          ]
+        : [
+            puesto,
+            entrega.dni_codigo,
+            entrega.nombre_completo,
+            entrega.aula_turno,
+            Number(Number(entrega.puntaje_total).toFixed(3)),
+          ];
     for (const bloque of sortedBlocks) {
       const det = detalleMap.get(bloque.id);
-      row.push(
-        det?.buenas ?? 0,
-        det?.malas ?? 0,
-        det ? Number(Number(det.puntaje).toFixed(3)) : 0
-      );
+      if (isMultiBloque) {
+        row.push(
+          det?.buenas ?? 0,
+          det?.malas ?? 0,
+          det ? Number(Number(det.puntaje_b1 ?? det.puntaje).toFixed(2)) : 0,
+          det ? Number(Number(det.puntaje_b2 ?? 0).toFixed(2)) : 0,
+          det ? Number(Number(det.puntaje_b3 ?? 0).toFixed(2)) : 0
+        );
+      } else {
+        row.push(
+          det?.buenas ?? 0,
+          det?.malas ?? 0,
+          det ? Number(Number(det.puntaje).toFixed(3)) : 0
+        );
+      }
     }
     return row;
   });
@@ -193,48 +314,102 @@ export function exportResultsToExcel(params: {
 
   if (cursoNamesSet.size > 0) {
     const cursoNames = Array.from(cursoNamesSet);
-    const sheet4Header: string[] = [
-      "Puesto",
-      "DNI/Código",
-      "Nombre Completo",
-      "Puntaje Total",
-    ];
+    const sheet4Header: string[] = isMultiBloque
+      ? [
+          "Puesto",
+          "DNI/Código",
+          "Nombre Completo",
+          "Bloque I (Ing./Cienc.)",
+          "Bloque II (Empresariales)",
+          "Bloque III (Salud/Educ.)",
+        ]
+      : ["Puesto", "DNI/Código", "Nombre Completo", "Puntaje Total"];
     for (const curso of cursoNames) {
-      sheet4Header.push(
-        `${curso} - Buenas`,
-        `${curso} - Malas`,
-        `${curso} - Puntaje`
-      );
+      if (isMultiBloque) {
+        sheet4Header.push(
+          `${curso} - Buenas`,
+          `${curso} - Malas`,
+          `${curso} - B1`,
+          `${curso} - B2`,
+          `${curso} - B3`
+        );
+      } else {
+        sheet4Header.push(
+          `${curso} - Buenas`,
+          `${curso} - Malas`,
+          `${curso} - Puntaje`
+        );
+      }
     }
 
     const sheet4Rows = ranked.map(({ puesto, entrega }) => {
       const agg = new Map<
         string,
-        { buenas: number; malas: number; puntaje: number }
+        {
+          buenas: number;
+          malas: number;
+          puntaje: number;
+          b1: number;
+          b2: number;
+          b3: number;
+        }
       >();
       for (const det of entrega.detalle_bloques ?? []) {
         for (const c of det.cursos ?? []) {
-          const prev = agg.get(c.curso) ?? { buenas: 0, malas: 0, puntaje: 0 };
+          const prev = agg.get(c.curso) ?? {
+            buenas: 0,
+            malas: 0,
+            puntaje: 0,
+            b1: 0,
+            b2: 0,
+            b3: 0,
+          };
           prev.buenas += c.buenas;
           prev.malas += c.malas;
           prev.puntaje += Number(c.puntaje);
+          prev.b1 += Number(c.aporte_b1 ?? c.puntaje);
+          prev.b2 += Number(c.aporte_b2 ?? 0);
+          prev.b3 += Number(c.aporte_b3 ?? 0);
           agg.set(c.curso, prev);
         }
       }
 
-      const row: Array<string | number> = [
-        puesto,
-        entrega.dni_codigo,
-        entrega.nombre_completo,
-        Number(Number(entrega.puntaje_total).toFixed(3)),
-      ];
+      const multi = isMultiBloque
+        ? scoresByEntregaId.get(entrega.id)
+        : undefined;
+      const row: Array<string | number> =
+        isMultiBloque && multi
+          ? [
+              puesto,
+              entrega.dni_codigo,
+              entrega.nombre_completo,
+              Number(multi.puntaje_bloque_1.toFixed(2)),
+              Number(multi.puntaje_bloque_2.toFixed(2)),
+              Number(multi.puntaje_bloque_3.toFixed(2)),
+            ]
+          : [
+              puesto,
+              entrega.dni_codigo,
+              entrega.nombre_completo,
+              Number(Number(entrega.puntaje_total).toFixed(3)),
+            ];
       for (const curso of cursoNames) {
         const stats = agg.get(curso);
-        row.push(
-          stats?.buenas ?? 0,
-          stats?.malas ?? 0,
-          stats ? Number(stats.puntaje.toFixed(3)) : 0
-        );
+        if (isMultiBloque) {
+          row.push(
+            stats?.buenas ?? 0,
+            stats?.malas ?? 0,
+            stats ? Number(stats.b1.toFixed(2)) : 0,
+            stats ? Number(stats.b2.toFixed(2)) : 0,
+            stats ? Number(stats.b3.toFixed(2)) : 0
+          );
+        } else {
+          row.push(
+            stats?.buenas ?? 0,
+            stats?.malas ?? 0,
+            stats ? Number(stats.puntaje.toFixed(3)) : 0
+          );
+        }
       }
       return row;
     });
@@ -255,11 +430,13 @@ export function exportResultsToExcel(params: {
 export function exportResultsToPdf(params: {
   simulacro: Simulacro;
   bloques: Bloque[];
+  preguntas?: Pregunta[];
   entregas: EntregaAlumno[];
 }): void {
-  const { simulacro, bloques, entregas } = params;
+  const { simulacro, bloques, preguntas = [], entregas } = params;
   const ranked = rankEntregas(entregas);
   const sortedBlocks = [...bloques].sort((a, b) => a.orden - b.orden);
+  const isMultiBloque = isUnacMultiBloqueSimulacro(preguntas, entregas);
 
   const totalEntregados = entregas.length;
   const promedio =
@@ -299,29 +476,66 @@ export function exportResultsToPdf(params: {
     29
   );
   doc.text(
-    `Entregados: ${totalEntregados}   |   Promedio: ${promedio.toFixed(
-      3
-    )}   |   Nota Máxima: ${notaMaxima.toFixed(
-      3
-    )}   |   Reinicios Anti-Trampa: ${totalAlertas}`,
+    isMultiBloque
+      ? `Entregados: ${totalEntregados}   |   Promedio (Bloque I): ${promedio.toFixed(
+          2
+        )}   |   Nota Máxima (Bloque I): ${notaMaxima.toFixed(
+          2
+        )}   |   Reinicios Anti-Trampa: ${totalAlertas}`
+      : `Entregados: ${totalEntregados}   |   Promedio: ${promedio.toFixed(
+          3
+        )}   |   Nota Máxima: ${notaMaxima.toFixed(
+          3
+        )}   |   Reinicios Anti-Trampa: ${totalAlertas}`,
     14,
     35
   );
 
-  const headRow = [
-    "Puesto",
-    "DNI/Código",
-    "Nombre Completo",
-    "Aula/Turno",
-    "Buenas",
-    "Malas",
-    "Blancos",
-    ...sortedBlocks.map((b) => b.nombre),
-    "Puntaje Total",
-    "Reinicios",
-  ];
+  const headRow = isMultiBloque
+    ? [
+        "Puesto",
+        "DNI/Código",
+        "Nombre Completo",
+        "Aula/Turno",
+        "Buenas",
+        "Malas",
+        "Blancos",
+        "Bloque I (Ing./Cienc.)",
+        "Bloque II (Empresariales)",
+        "Bloque III (Salud/Educ.)",
+        "Reinicios",
+      ]
+    : [
+        "Puesto",
+        "DNI/Código",
+        "Nombre Completo",
+        "Aula/Turno",
+        "Buenas",
+        "Malas",
+        "Blancos",
+        ...sortedBlocks.map((b) => b.nombre),
+        "Puntaje Total",
+        "Reinicios",
+      ];
 
   const bodyRows = ranked.map(({ puesto, entrega }) => {
+    if (isMultiBloque) {
+      const multi = resolveEntregaUnacScores({ entrega, bloques, preguntas });
+      return [
+        String(puesto),
+        entrega.dni_codigo,
+        entrega.nombre_completo,
+        entrega.aula_turno,
+        String(entrega.total_buenas),
+        String(entrega.total_malas),
+        String(entrega.total_blancos),
+        multi.puntaje_bloque_1.toFixed(2),
+        multi.puntaje_bloque_2.toFixed(2),
+        multi.puntaje_bloque_3.toFixed(2),
+        String(entrega.reinicios_antitrampa),
+      ];
+    }
+
     const detalleMap = new Map(
       (entrega.detalle_bloques ?? []).map((d) => [d.bloque_id, d])
     );
@@ -342,7 +556,7 @@ export function exportResultsToPdf(params: {
     ];
   });
 
-  const compactTable = sortedBlocks.length > 6;
+  const compactTable = !isMultiBloque && sortedBlocks.length > 6;
 
   autoTable(doc, {
     startY: 41,
@@ -360,6 +574,22 @@ export function exportResultsToPdf(params: {
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252],
+    },
+    didParseCell: (data) => {
+      if (
+        isMultiBloque &&
+        data.section === "body" &&
+        (data.column.index === 7 ||
+          data.column.index === 8 ||
+          data.column.index === 9)
+      ) {
+        const num = Number.parseFloat(String(data.cell.raw ?? ""));
+        if (Number.isFinite(num) && num >= 50) {
+          data.cell.styles.fillColor = [209, 250, 229];
+          data.cell.styles.textColor = [6, 95, 70];
+          data.cell.styles.fontStyle = "bold";
+        }
+      }
     },
     didDrawPage: (data) => {
       const pageCount = doc.getNumberOfPages();

@@ -25,7 +25,10 @@ import {
   PdfDropzoneParser,
 } from "@/components/admin/PdfDropzoneParser";
 import type { ParsedQuestionDraft } from "@/lib/pdfParser";
-import { DEFAULT_ACTITUDINAL_PUNTAJES } from "@/lib/scoreCalculator";
+import {
+  DEFAULT_ACTITUDINAL_PUNTAJES,
+  getUnacCourseWeights,
+} from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
 
 function slugify(value: string): string {
@@ -138,10 +141,11 @@ export default function AdminCrearSimulacroPage() {
       const fallbackId = nextBloques[0]?.tempId ?? "";
       setQuestions((prev) =>
         prev.map((question) => {
-          // Limpiar _actitudinal heredado de una plantilla previa antes de reasignar
+          // Limpiar metadatos heredados de una plantilla previa antes de reasignar
           const cleanAlts = { ...question.alternativas };
           delete cleanAlts._actitudinal;
           delete cleanAlts._puntajes;
+          delete cleanAlts._pesos_unac;
           return applyTemplateBlocksToQuestion(
             { ...question, alternativas: cleanAlts },
             nextBloques,
@@ -313,19 +317,51 @@ export default function AdminCrearSimulacroPage() {
       });
       const fallbackPersistedBlockId = insertedBloques[0].id;
 
-      const preguntasPayload = questions.map((question) => ({
-        simulacro_id: createdSimulacro.id,
-        bloque_id:
-          blockIdMap.get(question.bloque_temp_id) ?? fallbackPersistedBlockId,
-        numero_pregunta: question.numero_pregunta,
-        origen_proceso: question.origen_proceso.trim() || "GENERAL",
-        enunciado:
-          question.enunciado.trim() ||
-          `Pregunta ${question.numero_pregunta} (ver gráfico adjunto)`,
-        imagen_url: question.imagen_url,
-        alternativas: question.alternativas,
-        clave_correcta: question.clave_correcta,
-      }));
+      const isMultiBloqueMode =
+        selectedTemplateId === "unac-multibloque" ||
+        bloques.some((b) => Boolean(b.pesos_unac));
+      const draftBlockById = new Map(bloques.map((b) => [b.tempId, b]));
+      const fallbackDraftBlock = bloques[0];
+
+      const preguntasPayload = questions.map((question) => {
+        const assignedDraftBlock =
+          draftBlockById.get(question.bloque_temp_id) ?? fallbackDraftBlock;
+        const cleanAlternativas = { ...question.alternativas };
+
+        if (isMultiBloqueMode) {
+          const resolvedWeights = assignedDraftBlock?.pesos_unac
+            ? { ...assignedDraftBlock.pesos_unac }
+            : (getUnacCourseWeights(cleanAlternativas._curso) ??
+              getUnacCourseWeights(assignedDraftBlock?.nombre) ?? {
+                b1: assignedDraftBlock?.puntos_favor ?? 1,
+                b2: assignedDraftBlock?.puntos_favor ?? 1,
+                b3: assignedDraftBlock?.puntos_favor ?? 1,
+              });
+          cleanAlternativas._pesos_unac = resolvedWeights;
+          if (
+            !cleanAlternativas._curso?.trim() &&
+            assignedDraftBlock?.nombre.trim()
+          ) {
+            cleanAlternativas._curso = assignedDraftBlock.nombre.trim();
+          }
+        } else {
+          delete cleanAlternativas._pesos_unac;
+        }
+
+        return {
+          simulacro_id: createdSimulacro.id,
+          bloque_id:
+            blockIdMap.get(question.bloque_temp_id) ?? fallbackPersistedBlockId,
+          numero_pregunta: question.numero_pregunta,
+          origen_proceso: question.origen_proceso.trim() || "GENERAL",
+          enunciado:
+            question.enunciado.trim() ||
+            `Pregunta ${question.numero_pregunta} (ver gráfico adjunto)`,
+          imagen_url: question.imagen_url,
+          alternativas: cleanAlternativas,
+          clave_correcta: question.clave_correcta,
+        };
+      });
 
       for (let i = 0; i < preguntasPayload.length; i += 100) {
         const chunk = preguntasPayload.slice(i, i + 100);

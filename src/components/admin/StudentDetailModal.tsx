@@ -9,6 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  extractUnacScoresFromEntrega,
   getActitudinalPuntajes,
   isActitudinalQuestion,
   isValidClave,
@@ -40,6 +41,7 @@ export function StudentDetailModal({
   const detalleMap = new Map(
     (entrega.detalle_bloques ?? []).map((d) => [d.bloque_id, d])
   );
+  const unacScores = extractUnacScoresFromEntrega(entrega);
 
   return (
     <div
@@ -74,9 +76,41 @@ export function StudentDetailModal({
             </h2>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-700">
-              <span className="text-brand">
-                Puntaje Total: {Number(entrega.puntaje_total).toFixed(3)}
-              </span>
+              {unacScores ? (
+                <>
+                  <span
+                    className={`rounded px-2 py-0.5 font-mono font-bold ${
+                      unacScores.puntaje_bloque_1 >= 50
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-slate-200 text-slate-800"
+                    }`}
+                  >
+                    Bloque I: {unacScores.puntaje_bloque_1.toFixed(2)}
+                  </span>
+                  <span
+                    className={`rounded px-2 py-0.5 font-mono font-bold ${
+                      unacScores.puntaje_bloque_2 >= 50
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-slate-200 text-slate-800"
+                    }`}
+                  >
+                    Bloque II: {unacScores.puntaje_bloque_2.toFixed(2)}
+                  </span>
+                  <span
+                    className={`rounded px-2 py-0.5 font-mono font-bold ${
+                      unacScores.puntaje_bloque_3 >= 50
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-slate-200 text-slate-800"
+                    }`}
+                  >
+                    Bloque III: {unacScores.puntaje_bloque_3.toFixed(2)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-brand">
+                  Puntaje Total: {Number(entrega.puntaje_total).toFixed(3)}
+                </span>
+              )}
               <span className="text-emerald-700">
                 Buenas: {entrega.total_buenas}
               </span>
@@ -123,7 +157,13 @@ export function StudentDetailModal({
                         {bloque.nombre}
                       </p>
                       <span className="shrink-0 font-mono text-sm font-extrabold text-brand">
-                        {det ? Number(det.puntaje).toFixed(3) : "0.000"}
+                        {typeof det?.puntaje_b1 === "number" &&
+                        typeof det?.puntaje_b2 === "number" &&
+                        typeof det?.puntaje_b3 === "number"
+                          ? `B1:${det.puntaje_b1.toFixed(2)} · B2:${det.puntaje_b2.toFixed(2)} · B3:${det.puntaje_b3.toFixed(2)}`
+                          : det
+                            ? Number(det.puntaje).toFixed(3)
+                            : "0.000"}
                       </span>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">

@@ -28,6 +28,9 @@ import {
 import {
   calculateExamScore,
   calculateUnacPenalty,
+  extractUnacScoresFromEntrega,
+  isUnacMultiBloqueSimulacro,
+  type UnacMultiBloqueScores,
 } from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -41,6 +44,9 @@ type SortKey =
   | "puesto"
   | "nombre"
   | "puntaje"
+  | "bloque1"
+  | "bloque2"
+  | "bloque3"
   | "buenas"
   | "malas"
   | "blancos"
@@ -186,6 +192,35 @@ function AdminResultadosContent() {
 
   const rankedList = useMemo(() => rankEntregas(entregas), [entregas]);
 
+  const isMultiBloque = useMemo(
+    () => isUnacMultiBloqueSimulacro(preguntas, entregas),
+    [preguntas, entregas]
+  );
+
+  const unacScoresById = useMemo(() => {
+    const map = new Map<string, UnacMultiBloqueScores>();
+    if (!isMultiBloque) return map;
+    for (const entrega of entregas) {
+      const extracted = extractUnacScoresFromEntrega(entrega);
+      if (extracted) {
+        map.set(entrega.id, extracted);
+      } else {
+        const computed = calculateExamScore({
+          bloques,
+          preguntas,
+          respuestas: entrega.respuestas ?? {},
+        });
+        map.set(entrega.id, {
+          puntaje_bloque_1:
+            computed.puntaje_bloque_1 ?? Number(entrega.puntaje_total),
+          puntaje_bloque_2: computed.puntaje_bloque_2 ?? 0,
+          puntaje_bloque_3: computed.puntaje_bloque_3 ?? 0,
+        });
+      }
+    }
+    return map;
+  }, [isMultiBloque, entregas, bloques, preguntas]);
+
   const kpis = useMemo(() => {
     const totalEntregados = entregas.length;
     if (totalEntregados === 0) {
@@ -249,6 +284,23 @@ function AdminResultadosContent() {
           cmp =
             Number(a.entrega.puntaje_total) - Number(b.entrega.puntaje_total);
           break;
+        case "bloque1":
+          cmp =
+            (unacScoresById.get(a.entrega.id)?.puntaje_bloque_1 ??
+              Number(a.entrega.puntaje_total)) -
+            (unacScoresById.get(b.entrega.id)?.puntaje_bloque_1 ??
+              Number(b.entrega.puntaje_total));
+          break;
+        case "bloque2":
+          cmp =
+            (unacScoresById.get(a.entrega.id)?.puntaje_bloque_2 ?? 0) -
+            (unacScoresById.get(b.entrega.id)?.puntaje_bloque_2 ?? 0);
+          break;
+        case "bloque3":
+          cmp =
+            (unacScoresById.get(a.entrega.id)?.puntaje_bloque_3 ?? 0) -
+            (unacScoresById.get(b.entrega.id)?.puntaje_bloque_3 ?? 0);
+          break;
         case "buenas":
           cmp = a.entrega.total_buenas - b.entrega.total_buenas;
           break;
@@ -267,7 +319,7 @@ function AdminResultadosContent() {
     });
 
     return sorted;
-  }, [rankedList, searchTerm, sortKey, sortDirection]);
+  }, [rankedList, searchTerm, sortKey, sortDirection, unacScoresById]);
 
   const selectedRanked = useMemo(
     () =>
@@ -488,6 +540,7 @@ function AdminResultadosContent() {
                 exportResultsToPdf({
                   simulacro,
                   bloques,
+                  preguntas,
                   entregas,
                 });
               }}
@@ -539,9 +592,13 @@ function AdminResultadosContent() {
               <Calculator className="h-5 w-5 text-sky-700" />
             </div>
             <p className="mt-2 font-mono text-3xl font-extrabold text-slate-900">
-              {kpis.promedio.toFixed(3)}
+              {isMultiBloque
+                ? kpis.promedio.toFixed(2)
+                : kpis.promedio.toFixed(3)}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Media general</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {isMultiBloque ? "Media Bloque I" : "Media general"}
+            </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -550,7 +607,7 @@ function AdminResultadosContent() {
               <Award className="h-5 w-5 text-emerald-700" />
             </div>
             <p className="mt-2 font-mono text-3xl font-extrabold text-emerald-700">
-              {kpis.maxima.toFixed(3)}
+              {isMultiBloque ? kpis.maxima.toFixed(2) : kpis.maxima.toFixed(3)}
             </p>
             <p className="mt-1 text-xs text-slate-500">Primer puesto actual</p>
           </div>
@@ -766,6 +823,9 @@ function AdminResultadosContent() {
               <p className="text-xs text-slate-600">
                 Haz clic en cualquier encabezado para ordenar o en &quot;Ver
                 detalle&quot; para inspeccionar pregunta por pregunta.
+                {isMultiBloque
+                  ? " Los puntajes ≥ 50.00 pts por bloque UNAC se resaltan en verde."
+                  : ""}
               </p>
             </div>
 
@@ -795,59 +855,108 @@ function AdminResultadosContent() {
             <>
               {/* Vista móvil en tarjetas */}
               <div className="mt-4 space-y-3 md:hidden">
-                {filteredAndSorted.map(({ puesto, entrega }) => (
-                  <div
-                    key={entrega.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="inline-flex rounded-lg bg-brand px-2 py-0.5 text-xs font-extrabold text-white">
-                          #{puesto}
-                        </span>
-                        <p className="mt-1 font-bold text-slate-900 break-words">
-                          {entrega.nombre_completo}
-                        </p>
-                        <p className="text-xs text-slate-600 break-words">
-                          {entrega.dni_codigo} · {entrega.aula_turno}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-mono text-lg font-extrabold text-brand">
-                        {Number(entrega.puntaje_total).toFixed(3)}
-                      </span>
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-semibold">
-                      <span className="text-emerald-700">
-                        B: {entrega.total_buenas}
-                      </span>
-                      <span className="text-red-700">
-                        M: {entrega.total_malas}
-                      </span>
-                      <span className="text-slate-600">
-                        Bl: {entrega.total_blancos}
-                      </span>
-                      <span
-                        className={
-                          entrega.reinicios_antitrampa > 0
-                            ? "text-amber-700"
-                            : "text-slate-600"
-                        }
-                      >
-                        Reinicios: {entrega.reinicios_antitrampa}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedEntregaId(entrega.id)}
-                      className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 hover:bg-slate-100"
+                {filteredAndSorted.map(({ puesto, entrega }) => {
+                  const multiScores = isMultiBloque
+                    ? unacScoresById.get(entrega.id)
+                    : undefined;
+                  return (
+                    <div
+                      key={entrega.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-4"
                     >
-                      <Eye className="h-4 w-4" />
-                      <span>Ver detalle</span>
-                    </button>
-                  </div>
-                ))}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="inline-flex rounded-lg bg-brand px-2 py-0.5 text-xs font-extrabold text-white">
+                            #{puesto}
+                          </span>
+                          <p className="mt-1 font-bold text-slate-900 break-words">
+                            {entrega.nombre_completo}
+                          </p>
+                          <p className="text-xs text-slate-600 break-words">
+                            {entrega.dni_codigo} · {entrega.aula_turno}
+                          </p>
+                        </div>
+                        {!isMultiBloque ? (
+                          <span className="shrink-0 font-mono text-lg font-extrabold text-brand">
+                            {Number(entrega.puntaje_total).toFixed(3)}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {multiScores ? (
+                        <div className="mt-3 grid grid-cols-3 gap-2">
+                          {[
+                            {
+                              label: "Bloque I",
+                              sub: "Ing./Cienc.",
+                              val: multiScores.puntaje_bloque_1,
+                            },
+                            {
+                              label: "Bloque II",
+                              sub: "Empresariales",
+                              val: multiScores.puntaje_bloque_2,
+                            },
+                            {
+                              label: "Bloque III",
+                              sub: "Salud/Educ.",
+                              val: multiScores.puntaje_bloque_3,
+                            },
+                          ].map((b) => {
+                            const reached = b.val >= 50;
+                            return (
+                              <div
+                                key={b.label}
+                                className={`rounded-lg border p-2 text-center ${
+                                  reached
+                                    ? "border-emerald-300 bg-emerald-100 text-emerald-900"
+                                    : "border-slate-200 bg-white text-slate-800"
+                                }`}
+                              >
+                                <p className="text-[10px] font-bold uppercase">
+                                  {b.label}
+                                </p>
+                                <p className="text-[9px] opacity-75">{b.sub}</p>
+                                <p className="mt-0.5 font-mono text-sm font-extrabold">
+                                  {b.val.toFixed(2)}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+
+                      <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-semibold">
+                        <span className="text-emerald-700">
+                          B: {entrega.total_buenas}
+                        </span>
+                        <span className="text-red-700">
+                          M: {entrega.total_malas}
+                        </span>
+                        <span className="text-slate-600">
+                          Bl: {entrega.total_blancos}
+                        </span>
+                        <span
+                          className={
+                            entrega.reinicios_antitrampa > 0
+                              ? "text-amber-700"
+                              : "text-slate-600"
+                          }
+                        >
+                          Reinicios: {entrega.reinicios_antitrampa}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedEntregaId(entrega.id)}
+                        className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 hover:bg-slate-100"
+                      >
+                        <Eye className="h-4 w-4" />
+                        <span>Ver detalle</span>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Vista escritorio en tabla */}
@@ -877,16 +986,51 @@ function AdminResultadosContent() {
                       </th>
                       <th className="px-3 py-3">DNI/Código</th>
                       <th className="px-3 py-3">Aula/Turno</th>
-                      <th className="px-3 py-3">
-                        <button
-                          type="button"
-                          onClick={() => handleSort("puntaje")}
-                          className="inline-flex min-h-[48px] items-center gap-1 font-bold hover:text-brand"
-                        >
-                          <span>Puntaje</span>
-                          <ArrowDownUp className="h-3.5 w-3.5" />
-                        </button>
-                      </th>
+                      {isMultiBloque ? (
+                        <>
+                          <th className="px-3 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort("bloque1")}
+                              className="inline-flex min-h-[48px] items-center gap-1 text-left font-bold hover:text-brand"
+                            >
+                              <span>Bloque I (Ing./Cienc.)</span>
+                              <ArrowDownUp className="h-3.5 w-3.5 shrink-0" />
+                            </button>
+                          </th>
+                          <th className="px-3 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort("bloque2")}
+                              className="inline-flex min-h-[48px] items-center gap-1 text-left font-bold hover:text-brand"
+                            >
+                              <span>Bloque II (Empresariales)</span>
+                              <ArrowDownUp className="h-3.5 w-3.5 shrink-0" />
+                            </button>
+                          </th>
+                          <th className="px-3 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleSort("bloque3")}
+                              className="inline-flex min-h-[48px] items-center gap-1 text-left font-bold hover:text-brand"
+                            >
+                              <span>Bloque III (Salud/Educ.)</span>
+                              <ArrowDownUp className="h-3.5 w-3.5 shrink-0" />
+                            </button>
+                          </th>
+                        </>
+                      ) : (
+                        <th className="px-3 py-3">
+                          <button
+                            type="button"
+                            onClick={() => handleSort("puntaje")}
+                            className="inline-flex min-h-[48px] items-center gap-1 font-bold hover:text-brand"
+                          >
+                            <span>Puntaje</span>
+                            <ArrowDownUp className="h-3.5 w-3.5" />
+                          </button>
+                        </th>
+                      )}
                       <th className="px-3 py-3">
                         <button
                           type="button"
@@ -931,56 +1075,88 @@ function AdminResultadosContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 bg-white">
-                    {filteredAndSorted.map(({ puesto, entrega }) => (
-                      <tr key={entrega.id} className="hover:bg-slate-50">
-                        <td className="px-3 py-3 font-extrabold text-brand">
-                          #{puesto}
-                        </td>
-                        <td className="px-3 py-3 font-semibold text-slate-900 break-words">
-                          {entrega.nombre_completo}
-                        </td>
-                        <td className="px-3 py-3 font-mono text-xs text-slate-700">
-                          {entrega.dni_codigo}
-                        </td>
-                        <td className="px-3 py-3 text-slate-700 break-words">
-                          {entrega.aula_turno}
-                        </td>
-                        <td className="px-3 py-3 font-mono font-extrabold text-slate-900">
-                          {Number(entrega.puntaje_total).toFixed(3)}
-                        </td>
-                        <td className="px-3 py-3 font-semibold text-emerald-700">
-                          {entrega.total_buenas}
-                        </td>
-                        <td className="px-3 py-3 font-semibold text-red-700">
-                          {entrega.total_malas}
-                        </td>
-                        <td className="px-3 py-3 font-semibold text-slate-600">
-                          {entrega.total_blancos}
-                        </td>
-                        <td className="px-3 py-3">
-                          {entrega.reinicios_antitrampa > 0 ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              {entrega.reinicios_antitrampa}
-                            </span>
+                    {filteredAndSorted.map(({ puesto, entrega }) => {
+                      const multiScores = isMultiBloque
+                        ? unacScoresById.get(entrega.id)
+                        : undefined;
+                      return (
+                        <tr key={entrega.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-3 font-extrabold text-brand">
+                            #{puesto}
+                          </td>
+                          <td className="px-3 py-3 font-semibold text-slate-900 break-words">
+                            {entrega.nombre_completo}
+                          </td>
+                          <td className="px-3 py-3 font-mono text-xs text-slate-700">
+                            {entrega.dni_codigo}
+                          </td>
+                          <td className="px-3 py-3 text-slate-700 break-words">
+                            {entrega.aula_turno}
+                          </td>
+                          {isMultiBloque && multiScores ? (
+                            <>
+                              {(
+                                [
+                                  multiScores.puntaje_bloque_1,
+                                  multiScores.puntaje_bloque_2,
+                                  multiScores.puntaje_bloque_3,
+                                ] as const
+                              ).map((scoreVal, idx) => {
+                                const reached = scoreVal >= 50;
+                                return (
+                                  <td key={idx} className="px-3 py-3">
+                                    <span
+                                      className={`inline-flex items-center rounded-lg px-2.5 py-1 font-mono text-xs font-extrabold ${
+                                        reached
+                                          ? "border border-emerald-300 bg-emerald-100 text-emerald-900"
+                                          : "bg-slate-100 text-slate-700"
+                                      }`}
+                                    >
+                                      {scoreVal.toFixed(2)}
+                                    </span>
+                                  </td>
+                                );
+                              })}
+                            </>
                           ) : (
-                            <span className="text-xs font-semibold text-slate-500">
-                              0
-                            </span>
+                            <td className="px-3 py-3 font-mono font-extrabold text-slate-900">
+                              {Number(entrega.puntaje_total).toFixed(3)}
+                            </td>
                           )}
-                        </td>
-                        <td className="px-3 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedEntregaId(entrega.id)}
-                            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
-                          >
-                            <Eye className="h-4 w-4" />
-                            <span>Inspeccionar</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                          <td className="px-3 py-3 font-semibold text-emerald-700">
+                            {entrega.total_buenas}
+                          </td>
+                          <td className="px-3 py-3 font-semibold text-red-700">
+                            {entrega.total_malas}
+                          </td>
+                          <td className="px-3 py-3 font-semibold text-slate-600">
+                            {entrega.total_blancos}
+                          </td>
+                          <td className="px-3 py-3">
+                            {entrega.reinicios_antitrampa > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                {entrega.reinicios_antitrampa}
+                              </span>
+                            ) : (
+                              <span className="text-xs font-semibold text-slate-500">
+                                0
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedEntregaId(entrega.id)}
+                              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                            >
+                              <Eye className="h-4 w-4" />
+                              <span>Inspeccionar</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

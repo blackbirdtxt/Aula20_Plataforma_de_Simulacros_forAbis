@@ -2,6 +2,12 @@ export type ClaveAlternativa = "A" | "B" | "C" | "D" | "E";
 
 export type PuntajesActitudinales = Record<ClaveAlternativa, number>;
 
+export type PesosUnacMultiBloque = {
+  b1: number;
+  b2: number;
+  b3: number;
+};
+
 export type AlternativasPregunta = {
   A: string;
   B: string;
@@ -11,6 +17,7 @@ export type AlternativasPregunta = {
   _curso?: string;
   _actitudinal?: boolean;
   _puntajes?: PuntajesActitudinales;
+  _pesos_unac?: PesosUnacMultiBloque;
   _puntos_favor?: number;
   _puntos_contra?: number;
   _puntos_blanco?: number;
@@ -24,6 +31,9 @@ export type DetalleCursoEntrega = {
   malas: number;
   blancos: number;
   puntaje: number;
+  aporte_b1?: number;
+  aporte_b2?: number;
+  aporte_b3?: number;
 };
 
 export type DetalleBloqueEntrega = {
@@ -34,6 +44,9 @@ export type DetalleBloqueEntrega = {
   malas: number;
   blancos: number;
   puntaje: number;
+  puntaje_b1?: number;
+  puntaje_b2?: number;
+  puntaje_b3?: number;
   cursos?: DetalleCursoEntrega[];
 };
 
