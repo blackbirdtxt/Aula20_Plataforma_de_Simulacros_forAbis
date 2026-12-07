@@ -155,7 +155,7 @@ export function PdfDropzoneParser({
     const detectedCount = Object.keys(clavesMap).length;
     if (detectedCount === 0) {
       setErrorMessage(
-        `No se detectaron pares número-letra (ej. 1. A, 2: C) en ${sourceLabel}.`
+        `No se detectaron claves válidas (ej. '1. A', '4:B' o '1 algebra B') en ${sourceLabel}.`
       );
       return;
     }
@@ -201,7 +201,9 @@ export function PdfDropzoneParser({
 
   function handleApplyPastedKeys() {
     if (!keyPasteText.trim()) {
-      setErrorMessage("Pega las claves en formato '1. A 2. B 3. C...' primero.");
+      setErrorMessage(
+        "Pega las claves en formato directo ('1. A 4:B') o tabular ('1 algebra B') primero."
+      );
       return;
     }
     const clavesMap = parseAnswerKeyText(keyPasteText);
@@ -496,22 +498,23 @@ export function PdfDropzoneParser({
               <span>2. PDF Oficial de Claves</span>
             </div>
             <p className="mt-1 text-xs text-slate-600 break-words">
-              Detecta automáticamente pares número-letra (<code>1. A</code>,{" "}
-              <code>2-C</code>, <code>3: E</code>) y los cruza por número de
-              pregunta.
+              Detecta automáticamente pares directos (<code>1. A</code>,{" "}
+              <code>4:B</code>) y filas tabulares con curso (
+              <code>1 algebra B</code>, <code>31 Log. Mat A</code>) para
+              cruzarlas por número de pregunta.
             </p>
 
             <div className="mt-3">
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 O pegar claves directamente
               </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
+              <div className="flex items-stretch gap-2">
+                <textarea
+                  rows={2}
                   value={keyPasteText}
                   onChange={(event) => setKeyPasteText(event.target.value)}
-                  placeholder="1. A  2. C  3. D  4. B..."
-                  className="min-h-[48px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+                  placeholder={"1. A  4:B\n1 algebra B\n31 Log. Mat A"}
+                  className="min-h-[48px] flex-1 resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
                 />
                 <button
                   type="button"

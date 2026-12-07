@@ -299,6 +299,7 @@ export function parseQuestionsFromLines(
   }
 
   pushCurrent();
+  questions.sort((a, b) => a.numero_pregunta - b.numero_pregunta);
   return questions;
 }
 
@@ -327,18 +328,28 @@ export function parseAnswerKeyText(
   text: string
 ): Record<number, ClaveAlternativa> {
   const claves: Record<number, ClaveAlternativa> = {};
-  const pairRegex = /(?:^|[\s,;])(\d{1,3})[\.\-\s:)]+([A-E])(?=$|[\s,;.)])/gi;
+  const lines = text.split(/\r?\n/);
 
-  for (const match of text.matchAll(pairRegex)) {
-    const questionNumber = Number.parseInt(match[1], 10);
-    const letter = match[2].toUpperCase() as ClaveAlternativa;
-    if (
-      Number.isFinite(questionNumber) &&
-      questionNumber >= 1 &&
-      questionNumber <= 500 &&
-      CLAVE_KEYS.includes(letter)
-    ) {
-      claves[questionNumber] = letter;
+  // Reconoce tanto formatos directos ("1. A", "4:B", "2-c") como filas
+  // tabulares con curso/materia entre el número y la clave ("1 algebra B",
+  // "31 Log. Mat A", "81 Lengua y Lit E"), incluso si hay varias por línea.
+  const entryRegex =
+    /(?:^|[\s,;|(\[])(\d{1,3})[\s.\-:)|/]+(?:([A-Ea-e])|([^\d\r\n]*?[^\d\s][^\d\r\n]*?)[\s.\-:)|/(]+([A-E]))(?=(?:[.,;)\]|]*\s*$|(?:[.,;)\]|]*\s+(?:[-|]\s+)?|[,;|]\s*)\d{1,3}[\s.\-:)|/]))/g;
+
+  for (const line of lines) {
+    for (const match of line.matchAll(entryRegex)) {
+      const questionNumber = Number.parseInt(match[1], 10);
+      const rawLetter = match[2] ?? match[4];
+      if (!rawLetter) continue;
+      const letter = rawLetter.toUpperCase() as ClaveAlternativa;
+      if (
+        Number.isFinite(questionNumber) &&
+        questionNumber >= 1 &&
+        questionNumber <= 500 &&
+        CLAVE_KEYS.includes(letter)
+      ) {
+        claves[questionNumber] = letter;
+      }
     }
   }
 
