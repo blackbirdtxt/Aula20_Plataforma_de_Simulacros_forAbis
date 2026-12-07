@@ -25,7 +25,10 @@ import {
   exportResultsToPdf,
   rankEntregas,
 } from "@/lib/exportUtils";
-import { calculateExamScore } from "@/lib/scoreCalculator";
+import {
+  calculateExamScore,
+  calculateUnacPenalty,
+} from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
 import type {
   Bloque,
@@ -51,6 +54,7 @@ type EditableBlockWeights = {
   puntos_favor: number;
   puntos_contra: number;
   puntos_blanco: number;
+  penalidad_unac: boolean;
 };
 
 function AdminResultadosContent() {
@@ -149,13 +153,20 @@ function AdminResultadosContent() {
       setPreguntas(preguntasData ?? []);
       setEntregas(entregasData ?? []);
       setEditableWeights(
-        loadedBloques.map((b) => ({
-          id: b.id,
-          nombre: b.nombre,
-          puntos_favor: Number(b.puntos_favor),
-          puntos_contra: Number(b.puntos_contra),
-          puntos_blanco: Number(b.puntos_blanco),
-        }))
+        loadedBloques.map((b) => {
+          const favor = Number(b.puntos_favor);
+          const contra = Number(b.puntos_contra);
+          return {
+            id: b.id,
+            nombre: b.nombre,
+            puntos_favor: favor,
+            puntos_contra: contra,
+            puntos_blanco: Number(b.puntos_blanco),
+            penalidad_unac:
+              favor > 0 &&
+              Math.abs(contra - calculateUnacPenalty(favor)) <= 0.002,
+          };
+        })
       );
     } catch (err) {
       const msg =
@@ -378,13 +389,20 @@ function AdminResultadosContent() {
       setPreguntas(activePreguntas);
       setEntregas(updatedEntregas);
       setEditableWeights(
-        activeBloques.map((b) => ({
-          id: b.id,
-          nombre: b.nombre,
-          puntos_favor: Number(b.puntos_favor),
-          puntos_contra: Number(b.puntos_contra),
-          puntos_blanco: Number(b.puntos_blanco),
-        }))
+        activeBloques.map((b) => {
+          const favor = Number(b.puntos_favor);
+          const contra = Number(b.puntos_contra);
+          return {
+            id: b.id,
+            nombre: b.nombre,
+            puntos_favor: favor,
+            puntos_contra: contra,
+            puntos_blanco: Number(b.puntos_blanco),
+            penalidad_unac:
+              favor > 0 &&
+              Math.abs(contra - calculateUnacPenalty(favor)) <= 0.002,
+          };
+        })
       );
       setShowWeightEditor(false);
       setStatusMessage(
@@ -596,90 +614,124 @@ function AdminResultadosContent() {
                 {editableWeights.map((item) => (
                   <div
                     key={item.id}
-                    className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-4 sm:items-end"
+                    className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
                   >
-                    <div>
-                      <p className="text-xs font-bold text-slate-800 break-words">
-                        {item.nombre}
-                      </p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 sm:items-end">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800 break-words">
+                          {item.nombre}
+                        </p>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-emerald-800">
+                          A favor
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={item.puntos_favor}
+                          onChange={(event) => {
+                            const parsed = Number.parseFloat(event.target.value);
+                            const nextFavor = Number.isFinite(parsed)
+                              ? parsed
+                              : 0;
+                            setEditableWeights((prev) =>
+                              prev.map((w) =>
+                                w.id === item.id
+                                  ? {
+                                      ...w,
+                                      puntos_favor: nextFavor,
+                                      puntos_contra: w.penalidad_unac
+                                        ? calculateUnacPenalty(nextFavor)
+                                        : w.puntos_contra,
+                                    }
+                                  : w
+                              )
+                            );
+                          }}
+                          className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-red-800">
+                          En contra
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={item.puntos_contra}
+                          onChange={(event) => {
+                            const parsed = Number.parseFloat(event.target.value);
+                            setEditableWeights((prev) =>
+                              prev.map((w) =>
+                                w.id === item.id
+                                  ? {
+                                      ...w,
+                                      puntos_contra: Number.isFinite(parsed)
+                                        ? parsed
+                                        : 0,
+                                      penalidad_unac: false,
+                                    }
+                                  : w
+                              )
+                            );
+                          }}
+                          className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          En blanco
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={item.puntos_blanco}
+                          onChange={(event) => {
+                            const parsed = Number.parseFloat(event.target.value);
+                            setEditableWeights((prev) =>
+                              prev.map((w) =>
+                                w.id === item.id
+                                  ? {
+                                      ...w,
+                                      puntos_blanco: Number.isFinite(parsed)
+                                        ? parsed
+                                        : 0,
+                                    }
+                                  : w
+                              )
+                            );
+                          }}
+                          className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-emerald-800">
-                        A favor
+
+                    <div className="flex justify-end">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                        <input
+                          type="checkbox"
+                          checked={item.penalidad_unac}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setEditableWeights((prev) =>
+                              prev.map((w) =>
+                                w.id === item.id
+                                  ? {
+                                      ...w,
+                                      penalidad_unac: checked,
+                                      puntos_contra: checked
+                                        ? calculateUnacPenalty(w.puntos_favor)
+                                        : w.puntos_contra,
+                                    }
+                                  : w
+                              )
+                            );
+                          }}
+                          className="h-4 w-4 accent-brand"
+                        />
+                        <span>Penalidad UNAC (-25% del peso)</span>
                       </label>
-                      <input
-                        type="number"
-                        step="0.001"
-                        value={item.puntos_favor}
-                        onChange={(event) => {
-                          const parsed = Number.parseFloat(event.target.value);
-                          setEditableWeights((prev) =>
-                            prev.map((w) =>
-                              w.id === item.id
-                                ? {
-                                    ...w,
-                                    puntos_favor: Number.isFinite(parsed)
-                                      ? parsed
-                                      : 0,
-                                  }
-                                : w
-                            )
-                          );
-                        }}
-                        className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-red-800">
-                        En contra
-                      </label>
-                      <input
-                        type="number"
-                        step="0.001"
-                        value={item.puntos_contra}
-                        onChange={(event) => {
-                          const parsed = Number.parseFloat(event.target.value);
-                          setEditableWeights((prev) =>
-                            prev.map((w) =>
-                              w.id === item.id
-                                ? {
-                                    ...w,
-                                    puntos_contra: Number.isFinite(parsed)
-                                      ? parsed
-                                      : 0,
-                                  }
-                                : w
-                            )
-                          );
-                        }}
-                        className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        En blanco
-                      </label>
-                      <input
-                        type="number"
-                        step="0.001"
-                        value={item.puntos_blanco}
-                        onChange={(event) => {
-                          const parsed = Number.parseFloat(event.target.value);
-                          setEditableWeights((prev) =>
-                            prev.map((w) =>
-                              w.id === item.id
-                                ? {
-                                    ...w,
-                                    puntos_blanco: Number.isFinite(parsed)
-                                      ? parsed
-                                      : 0,
-                                  }
-                                : w
-                            )
-                          );
-                        }}
-                        className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
-                      />
                     </div>
                   </div>
                 ))}

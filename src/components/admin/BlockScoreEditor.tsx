@@ -1,6 +1,27 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import {
+  calculateUnacPenalty,
+  DEFAULT_ACTITUDINAL_PUNTAJES,
+} from "@/lib/scoreCalculator";
+import type { ClaveAlternativa, PuntajesActitudinales } from "@/types/database";
+
+const CLAVE_OPTIONS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
+
+export type SimulacroTemplateId =
+  | "personalizado"
+  | "unac-bloque-1"
+  | "unac-bloque-2"
+  | "unac-bloque-3"
+  | "unmsm-ordinario";
 
 export type BloqueDraft = {
   tempId: string;
@@ -9,19 +30,212 @@ export type BloqueDraft = {
   puntos_favor: number;
   puntos_contra: number;
   puntos_blanco: number;
+  penalidad_unac?: boolean;
+  cantidad_preguntas?: number;
+  rango_inicio?: number;
+  rango_fin?: number;
+  es_actitudinal?: boolean;
+  puntajes_actitudinales?: PuntajesActitudinales;
 };
 
-interface BlockScoreEditorProps {
-  bloques: BloqueDraft[];
-  onChange: (nextBloques: BloqueDraft[]) => void;
-  questionCountByBlock?: Record<string, number>;
-}
+type TemplateCourseSpec = {
+  nombre: string;
+  cantidad: number;
+  puntos_favor: number;
+  puntos_contra?: number;
+  penalidad_unac?: boolean;
+  es_actitudinal?: boolean;
+  puntajes_actitudinales?: PuntajesActitudinales;
+};
+
+export type SimulacroTemplateOption = {
+  id: SimulacroTemplateId;
+  label: string;
+  description: string;
+  areaSugerida?: string;
+};
+
+export const SIMULACRO_TEMPLATES: SimulacroTemplateOption[] = [
+  {
+    id: "unac-bloque-1",
+    label: "UNAC — Bloque I (Ingeniería/Ciencias) [100 pts]",
+    description:
+      "14 cursos (100 preg.): Ciencias/Mat. 1.33, Básicas/Hum. 1.00, Aptitud 0.67 (-25% contra).",
+    areaSugerida: "UNAC — Bloque I (Ingeniería/Ciencias)",
+  },
+  {
+    id: "unac-bloque-2",
+    label: "UNAC — Bloque II (Empresariales) [100 pts]",
+    description:
+      "14 cursos (100 preg.): Mat. 0.67, Trig. 0.63, Ciencias 1.00, Letras 2.00, Aptitud 0.67 (-25% contra).",
+    areaSugerida: "UNAC — Bloque II (Empresariales)",
+  },
+  {
+    id: "unac-bloque-3",
+    label: "UNAC — Bloque III (Salud/Educación) [100 pts]",
+    description:
+      "14 cursos (100 preg.): Mat. 0.67, Trig. 0.63, Ciencias 1.50, Letras 1.50, Aptitud 0.67 (-25% contra).",
+    areaSugerida: "UNAC — Bloque III (Salud/Educación)",
+  },
+  {
+    id: "unmsm-ordinario",
+    label: "UNMSM — Ordinario/Simulacro [2000 pts]",
+    description:
+      "P1–P10 Actitudinal (A:20, B:16, C:12, D:8, E:4, 0 contra) + P11–P100 (+20 / -1.125 / 0).",
+    areaSugerida: "UNMSM — Ordinario",
+  },
+  {
+    id: "personalizado",
+    label: "Personalizado / Libre",
+    description: "Configuración manual por bloques y pesos editables.",
+    areaSugerida: "GENERAL",
+  },
+];
+
+const UNAC_COURSE_COUNTS: Array<{ nombre: string; cantidad: number }> = [
+  { nombre: "Aritmética", cantidad: 4 },
+  { nombre: "Estadística", cantidad: 3 },
+  { nombre: "Álgebra", cantidad: 9 },
+  { nombre: "Geometría", cantidad: 9 },
+  { nombre: "Trigonometría", cantidad: 5 },
+  { nombre: "Física", cantidad: 7 },
+  { nombre: "Química", cantidad: 7 },
+  { nombre: "Biología", cantidad: 6 },
+  { nombre: "Lenguaje y Lit.", cantidad: 9 },
+  { nombre: "Geografía y Eco.", cantidad: 6 },
+  { nombre: "Historia", cantidad: 5 },
+  { nombre: "Lógico Mat.", cantidad: 10 },
+  { nombre: "Com. Verbal", cantidad: 10 },
+  { nombre: "Com. Valores", cantidad: 10 },
+];
+
+const UNAC_WEIGHTS: Record<
+  "unac-bloque-1" | "unac-bloque-2" | "unac-bloque-3",
+  number[]
+> = {
+  "unac-bloque-1": [
+    1.33, 1.33, 1.33, 1.33, 1.33, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.67, 0.67,
+    0.67,
+  ],
+  "unac-bloque-2": [
+    0.67, 0.67, 0.67, 0.67, 0.63, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 0.67, 0.67,
+    0.67,
+  ],
+  "unac-bloque-3": [
+    0.67, 0.67, 0.67, 0.67, 0.63, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 0.67, 0.67,
+    0.67,
+  ],
+};
 
 function createBlockTempId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `blk-${crypto.randomUUID()}`;
   }
   return `blk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function buildBlocksFromSpecs(specs: TemplateCourseSpec[]): BloqueDraft[] {
+  let cursor = 1;
+  return specs.map((spec, index) => {
+    const start = cursor;
+    const end = cursor + spec.cantidad - 1;
+    cursor = end + 1;
+    const penalidadUnac = spec.penalidad_unac ?? false;
+    const contra = penalidadUnac
+      ? calculateUnacPenalty(spec.puntos_favor)
+      : (spec.puntos_contra ?? 0);
+
+    return {
+      tempId: createBlockTempId(),
+      nombre: spec.nombre,
+      orden: index + 1,
+      puntos_favor: spec.puntos_favor,
+      puntos_contra: contra,
+      puntos_blanco: 0,
+      penalidad_unac: penalidadUnac,
+      cantidad_preguntas: spec.cantidad,
+      rango_inicio: start,
+      rango_fin: end,
+      es_actitudinal: spec.es_actitudinal ?? false,
+      puntajes_actitudinales: spec.puntajes_actitudinales
+        ? { ...spec.puntajes_actitudinales }
+        : undefined,
+    };
+  });
+}
+
+export function buildTemplateBloques(
+  templateId: SimulacroTemplateId
+): BloqueDraft[] {
+  if (
+    templateId === "unac-bloque-1" ||
+    templateId === "unac-bloque-2" ||
+    templateId === "unac-bloque-3"
+  ) {
+    const weights = UNAC_WEIGHTS[templateId];
+    return buildBlocksFromSpecs(
+      UNAC_COURSE_COUNTS.map((course, idx) => ({
+        nombre: course.nombre,
+        cantidad: course.cantidad,
+        puntos_favor: weights[idx] ?? 1,
+        penalidad_unac: true,
+      }))
+    );
+  }
+
+  if (templateId === "unmsm-ordinario") {
+    return buildBlocksFromSpecs([
+      {
+        nombre: "Actitudinal (P1–P10)",
+        cantidad: 10,
+        puntos_favor: 20,
+        puntos_contra: 0,
+        penalidad_unac: false,
+        es_actitudinal: true,
+        puntajes_actitudinales: { ...DEFAULT_ACTITUDINAL_PUNTAJES },
+      },
+      {
+        nombre: "Habilidades y Conocimientos (P11–P100)",
+        cantidad: 90,
+        puntos_favor: 20,
+        puntos_contra: -1.125,
+        penalidad_unac: false,
+      },
+    ]);
+  }
+
+  return [
+    {
+      tempId: createBlockTempId(),
+      nombre: "Habilidades (Verbal y Lógico-Matemática)",
+      orden: 1,
+      puntos_favor: 20,
+      puntos_contra: 0,
+      puntos_blanco: 0,
+      penalidad_unac: false,
+    },
+    {
+      tempId: createBlockTempId(),
+      nombre: "Conocimientos",
+      orden: 2,
+      puntos_favor: 20,
+      puntos_contra: 0,
+      puntos_blanco: 0,
+      penalidad_unac: false,
+    },
+  ];
+}
+
+interface BlockScoreEditorProps {
+  bloques: BloqueDraft[];
+  onChange: (nextBloques: BloqueDraft[]) => void;
+  questionCountByBlock?: Record<string, number>;
+  selectedTemplateId?: SimulacroTemplateId;
+  onApplyTemplate?: (
+    templateId: SimulacroTemplateId,
+    nextBloques: BloqueDraft[]
+  ) => void;
+  onSyncActitudinalBlock?: (bloque: BloqueDraft) => void;
 }
 
 function reindexBlocks(list: BloqueDraft[]): BloqueDraft[] {
@@ -35,15 +249,36 @@ export function BlockScoreEditor({
   bloques,
   onChange,
   questionCountByBlock = {},
+  selectedTemplateId = "personalizado",
+  onApplyTemplate,
+  onSyncActitudinalBlock,
 }: BlockScoreEditorProps) {
   function handleUpdate(
     tempId: string,
     patch: Partial<Omit<BloqueDraft, "tempId" | "orden">>
   ) {
-    const updated = bloques.map((bloque) =>
-      bloque.tempId === tempId ? { ...bloque, ...patch } : bloque
-    );
+    const updated = bloques.map((bloque) => {
+      if (bloque.tempId !== tempId) return bloque;
+      const merged: BloqueDraft = { ...bloque, ...patch };
+      if (
+        merged.penalidad_unac &&
+        patch.puntos_favor !== undefined &&
+        patch.puntos_contra === undefined
+      ) {
+        merged.puntos_contra = calculateUnacPenalty(merged.puntos_favor);
+      }
+      return merged;
+    });
     onChange(updated);
+  }
+
+  function handleSelectTemplate(templateId: SimulacroTemplateId) {
+    const nextBloques = buildTemplateBloques(templateId);
+    if (onApplyTemplate) {
+      onApplyTemplate(templateId, nextBloques);
+    } else {
+      onChange(nextBloques);
+    }
   }
 
   function handleAddBlock() {
@@ -57,6 +292,7 @@ export function BlockScoreEditor({
         puntos_favor: 20,
         puntos_contra: 0,
         puntos_blanco: 0,
+        penalidad_unac: false,
       },
     ]);
     onChange(next);
@@ -69,6 +305,9 @@ export function BlockScoreEditor({
       ...source,
       tempId: createBlockTempId(),
       nombre: `${source.nombre} (Copia)`,
+      puntajes_actitudinales: source.puntajes_actitudinales
+        ? { ...source.puntajes_actitudinales }
+        : undefined,
     };
     const nextList = [...bloques];
     nextList.splice(index + 1, 0, copy);
@@ -94,25 +333,46 @@ export function BlockScoreEditor({
     tempId: string,
     favor: number,
     contra: number,
-    blanco: number
+    blanco: number,
+    penalidadUnac = false
   ) {
     handleUpdate(tempId, {
       puntos_favor: favor,
       puntos_contra: contra,
       puntos_blanco: blanco,
+      penalidad_unac: penalidadUnac,
     });
   }
+
+  const activeTemplateInfo = SIMULACRO_TEMPLATES.find(
+    (t) => t.id === selectedTemplateId
+  );
+
+  const templateSummary = bloques.reduce(
+    (acc, b) => {
+      const count = b.cantidad_preguntas ?? 0;
+      const maxPerQ =
+        b.es_actitudinal && b.puntajes_actitudinales
+          ? Math.max(...Object.values(b.puntajes_actitudinales))
+          : b.puntos_favor;
+      return {
+        preguntas: acc.preguntas + count,
+        puntos: acc.puntos + count * maxPerQ,
+      };
+    },
+    { preguntas: 0, puntos: 0 }
+  );
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-900 break-words">
-            Bloques y Reglas de Puntaje
+            Bloques, Cursos y Reglas de Puntaje
           </h2>
           <p className="mt-1 text-sm text-slate-600 break-words">
-            Configura el peso de cada bloque (acierto, error y blanco). Puedes
-            duplicar o reordenar bloques antes de guardar.
+            Usa una plantilla oficial de 1 clic (editable) o configura tus
+            propios cursos/bloques, penalidad UNAC (-25%) y modo actitudinal.
           </p>
         </div>
         <button
@@ -121,13 +381,58 @@ export function BlockScoreEditor({
           className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover focus:ring-2 focus:ring-brand focus:outline-none"
         >
           <Plus className="h-4 w-4" />
-          <span>Agregar bloque</span>
+          <span>Agregar bloque / curso</span>
         </button>
+      </div>
+
+      {/* Selector rápido de Plantillas Oficiales */}
+      <div className="mt-4 rounded-xl border border-brand-border bg-brand-soft/40 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand-soft-text">
+            <Sparkles className="h-4 w-4" />
+            <span>Plantillas Oficiales de 1 Clic (editables)</span>
+          </div>
+          {templateSummary.preguntas > 0 ? (
+            <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-800 shadow-2xs">
+              Meta plantilla: {templateSummary.preguntas} preg. ·{" "}
+              {templateSummary.puntos.toFixed(2)} pts máx.
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {SIMULACRO_TEMPLATES.map((tpl) => {
+            const isActive = selectedTemplateId === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => handleSelectTemplate(tpl.id)}
+                className={`min-h-[48px] rounded-xl border px-3.5 py-2 text-left text-xs font-bold transition-colors ${
+                  isActive
+                    ? "border-brand bg-brand text-white shadow-xs"
+                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                }`}
+              >
+                {tpl.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTemplateInfo ? (
+          <p className="mt-2.5 text-xs text-slate-700 break-words">
+            {activeTemplateInfo.description}
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-5 space-y-4">
         {bloques.map((bloque, index) => {
           const assignedCount = questionCountByBlock[bloque.tempId] ?? 0;
+          const isUnacPenalty = Boolean(bloque.penalidad_unac);
+          const actitudinalWeights =
+            bloque.puntajes_actitudinales ?? DEFAULT_ACTITUDINAL_PUNTAJES;
 
           return (
             <div
@@ -143,6 +448,17 @@ export function BlockScoreEditor({
                     {assignedCount}{" "}
                     {assignedCount === 1 ? "pregunta" : "preguntas"}
                   </span>
+                  {bloque.rango_inicio && bloque.rango_fin ? (
+                    <span className="inline-flex h-7 items-center rounded-lg bg-sky-100 px-2.5 text-xs font-semibold text-sky-900">
+                      Meta: {bloque.cantidad_preguntas} preg. (P
+                      {bloque.rango_inicio}–P{bloque.rango_fin})
+                    </span>
+                  ) : null}
+                  {bloque.es_actitudinal ? (
+                    <span className="inline-flex h-7 items-center rounded-lg bg-amber-100 px-2.5 text-xs font-bold text-amber-900">
+                      Actitudinal UNMSM
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -187,7 +503,7 @@ export function BlockScoreEditor({
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="sm:col-span-2 lg:col-span-1">
                   <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700">
-                    Nombre del bloque
+                    Nombre del curso / bloque
                   </label>
                   <input
                     type="text"
@@ -195,7 +511,7 @@ export function BlockScoreEditor({
                     onChange={(event) =>
                       handleUpdate(bloque.tempId, { nombre: event.target.value })
                     }
-                    placeholder="Ej. Habilidad Verbal"
+                    placeholder="Ej. Álgebra o Habilidad Verbal"
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
                   />
                 </div>
@@ -206,12 +522,17 @@ export function BlockScoreEditor({
                   </label>
                   <input
                     type="number"
-                    step="0.001"
-                    value={Number.isFinite(bloque.puntos_favor) ? bloque.puntos_favor : 0}
+                    step="any"
+                    value={
+                      Number.isFinite(bloque.puntos_favor)
+                        ? bloque.puntos_favor
+                        : 0
+                    }
                     onChange={(event) => {
                       const parsed = Number.parseFloat(event.target.value);
+                      const nextFavor = Number.isFinite(parsed) ? parsed : 0;
                       handleUpdate(bloque.tempId, {
-                        puntos_favor: Number.isFinite(parsed) ? parsed : 0,
+                        puntos_favor: nextFavor,
                       });
                     }}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
@@ -224,12 +545,17 @@ export function BlockScoreEditor({
                   </label>
                   <input
                     type="number"
-                    step="0.001"
-                    value={Number.isFinite(bloque.puntos_contra) ? bloque.puntos_contra : 0}
+                    step="any"
+                    value={
+                      Number.isFinite(bloque.puntos_contra)
+                        ? bloque.puntos_contra
+                        : 0
+                    }
                     onChange={(event) => {
                       const parsed = Number.parseFloat(event.target.value);
                       handleUpdate(bloque.tempId, {
                         puntos_contra: Number.isFinite(parsed) ? parsed : 0,
+                        penalidad_unac: false,
                       });
                     }}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
@@ -242,8 +568,12 @@ export function BlockScoreEditor({
                   </label>
                   <input
                     type="number"
-                    step="0.001"
-                    value={Number.isFinite(bloque.puntos_blanco) ? bloque.puntos_blanco : 0}
+                    step="any"
+                    value={
+                      Number.isFinite(bloque.puntos_blanco)
+                        ? bloque.puntos_blanco
+                        : 0
+                    }
                     onChange={(event) => {
                       const parsed = Number.parseFloat(event.target.value);
                       handleUpdate(bloque.tempId, {
@@ -256,8 +586,61 @@ export function BlockScoreEditor({
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label
+                  className={`inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    isUnacPenalty
+                      ? "border-brand bg-brand-soft text-brand-soft-text"
+                      : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isUnacPenalty}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      handleUpdate(bloque.tempId, {
+                        penalidad_unac: checked,
+                        puntos_contra: checked
+                          ? calculateUnacPenalty(bloque.puntos_favor)
+                          : bloque.puntos_contra,
+                      });
+                    }}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  <span>Penalidad UNAC (-25% del peso)</span>
+                </label>
+
+                <label
+                  className={`inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    bloque.es_actitudinal
+                      ? "border-amber-500 bg-amber-50 text-amber-900"
+                      : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(bloque.es_actitudinal)}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      handleUpdate(bloque.tempId, {
+                        es_actitudinal: checked,
+                        puntos_contra: checked ? 0 : bloque.puntos_contra,
+                        penalidad_unac: checked ? false : bloque.penalidad_unac,
+                        puntajes_actitudinales: checked
+                          ? {
+                              ...(bloque.puntajes_actitudinales ??
+                                DEFAULT_ACTITUDINAL_PUNTAJES),
+                            }
+                          : bloque.puntajes_actitudinales,
+                      });
+                    }}
+                    className="h-4 w-4 accent-amber-600"
+                  />
+                  <span>Actitudinal por alternativa (UNMSM)</span>
+                </label>
+
                 <span className="text-xs font-medium text-slate-500">
-                  Plantillas rápidas:
+                  Rápidos:
                 </span>
                 <button
                   type="button"
@@ -268,19 +651,68 @@ export function BlockScoreEditor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => applyPresetToBlock(bloque.tempId, 20, -1.125, 0)}
+                  onClick={() =>
+                    applyPresetToBlock(bloque.tempId, 20, -1.125, 0)
+                  }
                   className="min-h-[48px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   CEPRE (+20 / -1.125 / 0)
                 </button>
                 <button
                   type="button"
-                  onClick={() => applyPresetToBlock(bloque.tempId, 10, -0.5, 0)}
+                  onClick={() =>
+                    applyPresetToBlock(bloque.tempId, 10, -0.5, 0)
+                  }
                   className="min-h-[48px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   Mixto (+10 / -0.5 / 0)
                 </button>
               </div>
+
+              {bloque.es_actitudinal ? (
+                <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/70 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-amber-950">
+                      Puntajes Actitudinales por Alternativa (0 pts en contra)
+                    </p>
+                    {onSyncActitudinalBlock ? (
+                      <button
+                        type="button"
+                        onClick={() => onSyncActitudinalBlock(bloque)}
+                        className="min-h-[38px] rounded-lg border border-amber-600 bg-white px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                      >
+                        Aplicar a preguntas de este bloque
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    {CLAVE_OPTIONS.map((clave) => (
+                      <div key={clave}>
+                        <label className="mb-1 block text-[11px] font-bold text-amber-900">
+                          Opción {clave}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={actitudinalWeights[clave]}
+                          onChange={(event) => {
+                            const parsed = Number.parseFloat(
+                              event.target.value
+                            );
+                            handleUpdate(bloque.tempId, {
+                              puntajes_actitudinales: {
+                                ...actitudinalWeights,
+                                [clave]: Number.isFinite(parsed) ? parsed : 0,
+                              },
+                            });
+                          }}
+                          className="min-h-[44px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-sm font-bold text-slate-900"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           );
         })}

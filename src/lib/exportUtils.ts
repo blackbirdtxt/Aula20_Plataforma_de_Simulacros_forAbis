@@ -177,6 +177,74 @@ export function exportResultsToExcel(params: {
   XLSX.utils.book_append_sheet(workbook, ws2, "Detalle por Bloques");
   XLSX.utils.book_append_sheet(workbook, ws3, "Sabana de Respuestas");
 
+  // Hoja 4 opcional: Detalle por Cursos (cuando hay sub-desglose por _curso)
+  const cursoNamesSet = new Set<string>();
+  for (const q of sortedQuestions) {
+    const c = q.alternativas?._curso?.trim();
+    if (c) cursoNamesSet.add(c);
+  }
+  for (const { entrega } of ranked) {
+    for (const det of entrega.detalle_bloques ?? []) {
+      for (const c of det.cursos ?? []) {
+        cursoNamesSet.add(c.curso);
+      }
+    }
+  }
+
+  if (cursoNamesSet.size > 0) {
+    const cursoNames = Array.from(cursoNamesSet);
+    const sheet4Header: string[] = [
+      "Puesto",
+      "DNI/Código",
+      "Nombre Completo",
+      "Puntaje Total",
+    ];
+    for (const curso of cursoNames) {
+      sheet4Header.push(
+        `${curso} - Buenas`,
+        `${curso} - Malas`,
+        `${curso} - Puntaje`
+      );
+    }
+
+    const sheet4Rows = ranked.map(({ puesto, entrega }) => {
+      const agg = new Map<
+        string,
+        { buenas: number; malas: number; puntaje: number }
+      >();
+      for (const det of entrega.detalle_bloques ?? []) {
+        for (const c of det.cursos ?? []) {
+          const prev = agg.get(c.curso) ?? { buenas: 0, malas: 0, puntaje: 0 };
+          prev.buenas += c.buenas;
+          prev.malas += c.malas;
+          prev.puntaje += Number(c.puntaje);
+          agg.set(c.curso, prev);
+        }
+      }
+
+      const row: Array<string | number> = [
+        puesto,
+        entrega.dni_codigo,
+        entrega.nombre_completo,
+        Number(Number(entrega.puntaje_total).toFixed(3)),
+      ];
+      for (const curso of cursoNames) {
+        const stats = agg.get(curso);
+        row.push(
+          stats?.buenas ?? 0,
+          stats?.malas ?? 0,
+          stats ? Number(stats.puntaje.toFixed(3)) : 0
+        );
+      }
+      return row;
+    });
+
+    const sheet4AoA = [sheet4Header, ...sheet4Rows];
+    const ws4 = XLSX.utils.aoa_to_sheet(sheet4AoA);
+    ws4["!cols"] = computeColWidths(sheet4AoA);
+    XLSX.utils.book_append_sheet(workbook, ws4, "Detalle por Cursos");
+  }
+
   const fileName = buildSafeFileName(
     simulacro.slug || simulacro.titulo,
     "resultados.xlsx"
@@ -274,13 +342,15 @@ export function exportResultsToPdf(params: {
     ];
   });
 
+  const compactTable = sortedBlocks.length > 6;
+
   autoTable(doc, {
     startY: 41,
     head: [headRow],
     body: bodyRows,
     styles: {
-      fontSize: 8,
-      cellPadding: 2,
+      fontSize: compactTable ? 6 : 8,
+      cellPadding: compactTable ? 1.2 : 2,
       overflow: "linebreak",
     },
     headStyles: {

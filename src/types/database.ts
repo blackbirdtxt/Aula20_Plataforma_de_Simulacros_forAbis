@@ -1,14 +1,30 @@
 export type ClaveAlternativa = "A" | "B" | "C" | "D" | "E";
 
+export type PuntajesActitudinales = Record<ClaveAlternativa, number>;
+
 export type AlternativasPregunta = {
   A: string;
   B: string;
   C: string;
   D: string;
   E: string;
+  _curso?: string;
+  _actitudinal?: boolean;
+  _puntajes?: PuntajesActitudinales;
+  _puntos_favor?: number;
+  _puntos_contra?: number;
+  _puntos_blanco?: number;
 };
 
 export type RespuestasAlumno = Record<string, ClaveAlternativa | null>;
+
+export type DetalleCursoEntrega = {
+  curso: string;
+  buenas: number;
+  malas: number;
+  blancos: number;
+  puntaje: number;
+};
 
 export type DetalleBloqueEntrega = {
   bloque_id: string;
@@ -18,6 +34,7 @@ export type DetalleBloqueEntrega = {
   malas: number;
   blancos: number;
   puntaje: number;
+  cursos?: DetalleCursoEntrega[];
 };
 
 export type Simulacro = {

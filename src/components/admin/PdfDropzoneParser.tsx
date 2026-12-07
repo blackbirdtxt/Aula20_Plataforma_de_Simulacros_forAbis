@@ -11,7 +11,9 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  Award,
   CheckCircle2,
+  ClipboardPaste,
   FileText,
   ImagePlus,
   KeyRound,
@@ -25,13 +27,19 @@ import {
 import type { BloqueDraft } from "@/components/admin/BlockScoreEditor";
 import {
   deriveOriginLabelFromFileName,
+  parseAnswerKeyDetailed,
   parseAnswerKeyPdf,
-  parseAnswerKeyText,
   parseExamPdf,
+  parseQuestionsFromText,
   type ParsedQuestionDraft,
 } from "@/lib/pdfParser";
+import {
+  DEFAULT_ACTITUDINAL_PUNTAJES,
+  getActitudinalPuntajes,
+  isActitudinalQuestion,
+} from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
-import type { ClaveAlternativa } from "@/types/database";
+import type { ClaveAlternativa, PuntajesActitudinales } from "@/types/database";
 
 const CLAVE_OPTIONS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
 
@@ -59,12 +67,112 @@ function createDraftQuestion(defaultBloqueId: string, nextNumber: number): Parse
   };
 }
 
+const COURSE_SYNONYMS: Array<[string, string[]]> = [
+  ["logico mat", ["log mat", "logico matematico", "rm", "raz mat"]],
+  ["lenguaje y lit", ["lengua y lit", "leng y lit", "lenguaje", "comunicacion"]],
+  ["geografia y eco", ["geografia", "economia", "geog y eco"]],
+  ["com verbal", ["rv", "raz verbal", "comprension verbal"]],
+  ["com valores", ["valores", "civica", "actitudinal"]],
+];
+
+function normalizeCourseToken(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function findMatchingBlockForCourse(
+  bloques: BloqueDraft[],
+  courseName: string
+): BloqueDraft | undefined {
+  const normCourse = normalizeCourseToken(courseName);
+  if (!normCourse) return undefined;
+
+  const exact = bloques.find(
+    (b) => normalizeCourseToken(b.nombre) === normCourse
+  );
+  if (exact) return exact;
+
+  for (const [canonical, aliases] of COURSE_SYNONYMS) {
+    const matchesCanonical =
+      normCourse === canonical ||
+      aliases.some((alias) => normCourse.includes(alias));
+    if (matchesCanonical) {
+      const found = bloques.find((b) => {
+        const normBlock = normalizeCourseToken(b.nombre);
+        return (
+          normBlock.includes(canonical) ||
+          aliases.some((alias) => normBlock.includes(alias))
+        );
+      });
+      if (found) return found;
+    }
+  }
+
+  if (normCourse.length >= 4) {
+    return bloques.find((b) => {
+      const normBlock = normalizeCourseToken(b.nombre);
+      return (
+        normBlock.length >= 4 &&
+        (normBlock.includes(normCourse) || normCourse.includes(normBlock))
+      );
+    });
+  }
+
+  return undefined;
+}
+
+export function applyTemplateBlocksToQuestion(
+  question: ParsedQuestionDraft,
+  bloques: BloqueDraft[],
+  fallbackBlockId: string
+): ParsedQuestionDraft {
+  const matchedByRange = bloques.find(
+    (b) =>
+      b.rango_inicio !== undefined &&
+      b.rango_fin !== undefined &&
+      question.numero_pregunta >= b.rango_inicio &&
+      question.numero_pregunta <= b.rango_fin
+  );
+
+  const matchedByCourse =
+    !matchedByRange && question.alternativas._curso
+      ? findMatchingBlockForCourse(bloques, question.alternativas._curso)
+      : undefined;
+
+  const targetBlock = matchedByRange ?? matchedByCourse;
+  const nextBloqueId = targetBlock?.tempId ?? fallbackBlockId;
+
+  if (targetBlock?.es_actitudinal) {
+    return {
+      ...question,
+      bloque_temp_id: nextBloqueId,
+      alternativas: {
+        ...question.alternativas,
+        _actitudinal: true,
+        _puntajes: {
+          ...(targetBlock.puntajes_actitudinales ?? DEFAULT_ACTITUDINAL_PUNTAJES),
+        },
+      },
+    };
+  }
+
+  return {
+    ...question,
+    bloque_temp_id: nextBloqueId,
+  };
+}
+
 export function PdfDropzoneParser({
   bloques,
   questions,
   onChangeQuestions,
 }: PdfDropzoneParserProps) {
   const [customOrigin, setCustomOrigin] = useState("");
+  const [questionPasteText, setQuestionPasteText] = useState("");
   const [isParsingExam, setIsParsingExam] = useState(false);
   const [isParsingKeys, setIsParsingKeys] = useState(false);
   const [isDraggingExam, setIsDraggingExam] = useState(false);
@@ -76,6 +184,8 @@ export function PdfDropzoneParser({
   const [rangeStart, setRangeStart] = useState("1");
   const [rangeEnd, setRangeEnd] = useState("10");
   const [rangeBlockId, setRangeBlockId] = useState("");
+  const [rangeActitudinalWeights, setRangeActitudinalWeights] =
+    useState<PuntajesActitudinales>({ ...DEFAULT_ACTITUDINAL_PUNTAJES });
   const [searchTerm, setSearchTerm] = useState("");
   const [filterBlockId, setFilterBlockId] = useState("ALL");
   const [uploadingImageFor, setUploadingImageFor] = useState<string | null>(null);
@@ -93,13 +203,30 @@ export function PdfDropzoneParser({
         return false;
       }
       if (!query) return true;
+      const cursoText = (question.alternativas._curso ?? "").toLowerCase();
       return (
         String(question.numero_pregunta).includes(query) ||
         question.enunciado.toLowerCase().includes(query) ||
-        question.origen_proceso.toLowerCase().includes(query)
+        question.origen_proceso.toLowerCase().includes(query) ||
+        cursoText.includes(query)
       );
     });
   }, [questions, searchTerm, filterBlockId]);
+
+  function mergeImportedQuestions(
+    imported: ParsedQuestionDraft[],
+    sourceSummary: string
+  ) {
+    const enriched = imported.map((question) =>
+      applyTemplateBlocksToQuestion(question, bloques, defaultBlockId)
+    );
+    const nextList = [...questions, ...enriched];
+    onChangeQuestions(nextList);
+    setCustomOrigin("");
+    setStatusMessage(
+      `Se extrajeron ${enriched.length} preguntas de ${sourceSummary}. Total actual: ${nextList.length} preguntas.`
+    );
+  }
 
   async function processExamFiles(fileList: FileList | File[]) {
     const pdfFiles = Array.from(fileList).filter((file) =>
@@ -131,17 +258,12 @@ export function PdfDropzoneParser({
 
       if (accumulated.length === 0) {
         setErrorMessage(
-          "No se detectaron preguntas con numeración (ej. '1. ...' o '1) ...'). Si el PDF es escaneado como imagen, puedes añadir preguntas manualmente o pegar imágenes."
+          "No se detectaron preguntas con numeración (ej. '1. ...' o '1) ...'). Si el PDF es escaneado como imagen, puedes añadir preguntas manualmente o pegar texto."
         );
         return;
       }
 
-      const nextList = [...questions, ...accumulated];
-      onChangeQuestions(nextList);
-      setCustomOrigin("");
-      setStatusMessage(
-        `Se extrajeron ${accumulated.length} preguntas de ${pdfFiles.length} PDF(s). Total actual: ${nextList.length} preguntas.`
-      );
+      mergeImportedQuestions(accumulated, `${pdfFiles.length} PDF(s)`);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Error inesperado al leer el PDF.";
@@ -151,7 +273,38 @@ export function PdfDropzoneParser({
     }
   }
 
-  function applyAnswerKeysMap(clavesMap: Record<number, ClaveAlternativa>, sourceLabel: string) {
+  function handleProcessPlainText() {
+    if (!questionPasteText.trim()) {
+      setErrorMessage(
+        "Pega el texto de las preguntas (ej. '1. Enunciado... A) ... B) ...') primero."
+      );
+      return;
+    }
+
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    const parsedQuestions = parseQuestionsFromText(questionPasteText, {
+      origenProceso: customOrigin.trim() || "TEXTO",
+      defaultBloqueTempId: defaultBlockId,
+    });
+
+    if (parsedQuestions.length === 0) {
+      setErrorMessage(
+        "No se detectaron preguntas numeradas en el texto pegado (ej. '1. ...', '2) ...')."
+      );
+      return;
+    }
+
+    mergeImportedQuestions(parsedQuestions, "el texto pegado");
+    setQuestionPasteText("");
+  }
+
+  function applyAnswerKeysMap(
+    clavesMap: Record<number, ClaveAlternativa>,
+    sourceLabel: string,
+    cursosMap?: Record<number, string>
+  ) {
     const detectedCount = Object.keys(clavesMap).length;
     if (detectedCount === 0) {
       setErrorMessage(
@@ -161,19 +314,43 @@ export function PdfDropzoneParser({
     }
 
     let matchedCount = 0;
+    let coursesAssigned = 0;
+
     const updated = questions.map((question) => {
       const foundKey = clavesMap[question.numero_pregunta];
+      const detectedCourse = cursosMap?.[question.numero_pregunta];
+      if (!foundKey && !detectedCourse) return question;
+
       if (foundKey) {
         matchedCount += 1;
-        return { ...question, clave_correcta: foundKey };
       }
-      return question;
+      if (detectedCourse) {
+        coursesAssigned += 1;
+      }
+
+      const matchedBlock = detectedCourse
+        ? findMatchingBlockForCourse(bloques, detectedCourse)
+        : undefined;
+
+      return {
+        ...question,
+        ...(foundKey ? { clave_correcta: foundKey } : {}),
+        ...(matchedBlock ? { bloque_temp_id: matchedBlock.tempId } : {}),
+        alternativas: {
+          ...question.alternativas,
+          ...(detectedCourse ? { _curso: detectedCourse } : {}),
+        },
+      };
     });
 
     onChangeQuestions(updated);
     setErrorMessage(null);
+    const courseNote =
+      coursesAssigned > 0
+        ? ` y se asignó curso en ${coursesAssigned} pregunta(s)`
+        : "";
     setStatusMessage(
-      `Se detectaron ${detectedCount} claves en ${sourceLabel} y se cruzaron ${matchedCount} preguntas cargadas.`
+      `Se detectaron ${detectedCount} claves en ${sourceLabel}, se cruzaron ${matchedCount} pregunta(s)${courseNote}.`
     );
   }
 
@@ -189,7 +366,7 @@ export function PdfDropzoneParser({
 
     try {
       const result = await parseAnswerKeyPdf(file);
-      applyAnswerKeysMap(result.claves, `"${file.name}"`);
+      applyAnswerKeysMap(result.claves, `"${file.name}"`, result.cursos);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Error inesperado al leer claves.";
@@ -206,8 +383,8 @@ export function PdfDropzoneParser({
       );
       return;
     }
-    const clavesMap = parseAnswerKeyText(keyPasteText);
-    applyAnswerKeysMap(clavesMap, "el texto pegado");
+    const { claves, cursos } = parseAnswerKeyDetailed(keyPasteText);
+    applyAnswerKeysMap(claves, "el texto pegado", cursos);
   }
 
   function handleExamDrop(event: DragEvent<HTMLDivElement>) {
@@ -281,6 +458,97 @@ export function PdfDropzoneParser({
     );
     setStatusMessage(
       `Se renumeraron ${questions.length} preguntas secuencialmente (1 al ${questions.length}).`
+    );
+  }
+
+  function handleToggleQuestionActitudinal(
+    tempId: string,
+    enabled: boolean
+  ) {
+    onChangeQuestions(
+      questions.map((question) => {
+        if (question.tempId !== tempId) return question;
+        if (enabled) {
+          return {
+            ...question,
+            alternativas: {
+              ...question.alternativas,
+              _actitudinal: true,
+              _puntajes: getActitudinalPuntajes(question.alternativas),
+            },
+          };
+        }
+        const rest = { ...question.alternativas };
+        delete rest._actitudinal;
+        delete rest._puntajes;
+        return { ...question, alternativas: rest };
+      })
+    );
+  }
+
+  function handleUpdateActitudinalScore(
+    tempId: string,
+    clave: ClaveAlternativa,
+    score: number
+  ) {
+    onChangeQuestions(
+      questions.map((question) => {
+        if (question.tempId !== tempId) return question;
+        const currentWeights = getActitudinalPuntajes(question.alternativas);
+        return {
+          ...question,
+          alternativas: {
+            ...question.alternativas,
+            _actitudinal: true,
+            _puntajes: {
+              ...currentWeights,
+              [clave]: score,
+            },
+          },
+        };
+      })
+    );
+  }
+
+  function handleApplyActitudinalByRange(enabled: boolean) {
+    const start = Number.parseInt(rangeStart, 10);
+    const end = Number.parseInt(rangeEnd, 10);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
+      setErrorMessage("Ingresa un rango válido (ej. desde 1 hasta 10).");
+      return;
+    }
+
+    let updatedCount = 0;
+    const next = questions.map((question) => {
+      if (
+        question.numero_pregunta >= start &&
+        question.numero_pregunta <= end
+      ) {
+        updatedCount += 1;
+        if (enabled) {
+          return {
+            ...question,
+            alternativas: {
+              ...question.alternativas,
+              _actitudinal: true,
+              _puntajes: { ...rangeActitudinalWeights },
+            },
+          };
+        }
+        const rest = { ...question.alternativas };
+        delete rest._actitudinal;
+        delete rest._puntajes;
+        return { ...question, alternativas: rest };
+      }
+      return question;
+    });
+
+    onChangeQuestions(next);
+    setErrorMessage(null);
+    setStatusMessage(
+      enabled
+        ? `Modo Actitudinal UNMSM aplicado a ${updatedCount} pregunta(s) (P${start}–P${end}).`
+        : `Modo Actitudinal removido de ${updatedCount} pregunta(s) (P${start}–P${end}).`
     );
   }
 
@@ -417,7 +685,7 @@ export function PdfDropzoneParser({
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Zona de Examen PDF */}
+        {/* Zona de Examen PDF o Texto Plano */}
         <div
           onDragOver={(event) => {
             event.preventDefault();
@@ -434,16 +702,16 @@ export function PdfDropzoneParser({
           <div>
             <div className="flex items-center gap-2 text-base font-bold text-slate-900">
               <FileText className="h-5 w-5 text-brand" />
-              <span>1. PDF(s) del Examen</span>
+              <span>1. PDF(s) o Texto del Examen</span>
             </div>
             <p className="mt-1 text-xs text-slate-600 break-words">
-              Puedes arrastrar múltiples archivos (ej. CEPRE 2025-1, CEPRE 2025-2)
-              para combinar preguntas en este simulacro.
+              Arrastra uno o varios PDFs (ej. CEPRE 2025-1, CEPRE 2025-2) o pega
+              las preguntas directamente en texto plano.
             </p>
 
             <div className="mt-3">
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Etiqueta de origen opcional (para 1 archivo)
+                Etiqueta de origen opcional (para 1 archivo o texto)
               </label>
               <input
                 type="text"
@@ -452,6 +720,29 @@ export function PdfDropzoneParser({
                 placeholder="Ej. CEPRE 2026-1 (si lo dejas vacío usa el nombre del PDF)"
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
               />
+            </div>
+
+            <div className="mt-3">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                O pegar preguntas en texto plano
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                <textarea
+                  rows={3}
+                  value={questionPasteText}
+                  onChange={(event) => setQuestionPasteText(event.target.value)}
+                  placeholder={"1. Enunciado...\nA) Opción A\nB) Opción B..."}
+                  className="min-h-[76px] flex-1 resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleProcessPlainText}
+                  className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-white px-3.5 text-xs font-bold text-brand-soft-text hover:bg-brand-soft"
+                >
+                  <ClipboardPaste className="h-4 w-4" />
+                  <span>Procesar texto</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -643,6 +934,62 @@ export function PdfDropzoneParser({
           </div>
         </div>
 
+        {/* Actitudinal por Rango (UNMSM) */}
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex-1">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
+                <Award className="h-4 w-4 text-amber-700" />
+                <span>
+                  Actitudinal por Rango (UNMSM, ej. P{rangeStart || "1"}–P
+                  {rangeEnd || "10"} · 0 pts en contra)
+                </span>
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {CLAVE_OPTIONS.map((clave) => (
+                  <div key={clave}>
+                    <label className="mb-0.5 block text-[11px] font-bold text-amber-900">
+                      Opción {clave}
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={rangeActitudinalWeights[clave]}
+                      onChange={(event) => {
+                        const parsed = Number.parseFloat(event.target.value);
+                        setRangeActitudinalWeights((prev) => ({
+                          ...prev,
+                          [clave]: Number.isFinite(parsed) ? parsed : 0,
+                        }));
+                      }}
+                      className="min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-bold text-slate-900"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={() => handleApplyActitudinalByRange(true)}
+                className="min-h-[44px] rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-40"
+              >
+                Aplicar Actitudinal (P{rangeStart || "1"}–P{rangeEnd || "10"})
+              </button>
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={() => handleApplyActitudinalByRange(false)}
+                className="min-h-[44px] rounded-xl border border-amber-400 bg-white px-3 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+              >
+                Quitar Actitudinal
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -650,7 +997,7 @@ export function PdfDropzoneParser({
               type="text"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Buscar por número, enunciado u origen..."
+              placeholder="Buscar por número, curso, enunciado u origen..."
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900"
             />
           </div>
@@ -692,7 +1039,7 @@ export function PdfDropzoneParser({
                 className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
               >
                 <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:items-center">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-center">
                     <div className="flex items-center gap-2">
                       <label className="text-xs font-bold text-slate-700">
                         N°
@@ -733,6 +1080,25 @@ export function PdfDropzoneParser({
 
                     <input
                       type="text"
+                      value={question.alternativas._curso ?? ""}
+                      onChange={(event) => {
+                        const val = event.target.value;
+                        const nextAlts = { ...question.alternativas };
+                        if (val) {
+                          nextAlts._curso = val;
+                        } else {
+                          delete nextAlts._curso;
+                        }
+                        handleUpdateQuestion(question.tempId, {
+                          alternativas: nextAlts,
+                        });
+                      }}
+                      placeholder="Curso (ej. Álgebra)"
+                      className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-800"
+                    />
+
+                    <input
+                      type="text"
                       value={question.origen_proceso}
                       onChange={(event) =>
                         handleUpdateQuestion(question.tempId, {
@@ -745,6 +1111,27 @@ export function PdfDropzoneParser({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleQuestionActitudinal(
+                          question.tempId,
+                          !isActitudinalQuestion(question.alternativas)
+                        )
+                      }
+                      className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                        isActitudinalQuestion(question.alternativas)
+                          ? "border-amber-500 bg-amber-100 text-amber-950"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Award className="h-4 w-4" />
+                      <span>
+                        {isActitudinalQuestion(question.alternativas)
+                          ? "Actitudinal ✓"
+                          : "Actitudinal"}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleMoveQuestion(question.tempId, -1)}
@@ -850,38 +1237,78 @@ export function PdfDropzoneParser({
                   </div>
                 </div>
 
-                {/* Alternativas + Clave Correcta */}
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {/* Alternativas + Clave Correcta o Actitudinal */}
+                {isActitudinalQuestion(question.alternativas) ? (
+                  <p className="mt-3 text-xs font-semibold text-amber-900">
+                    Modo Actitudinal (UNMSM): cada opción suma su puntaje
+                    propio (0 pts en contra).
+                  </p>
+                ) : null}
+
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
                   {CLAVE_OPTIONS.map((clave) => {
-                    const isCorrect = question.clave_correcta === clave;
+                    const isActitudinal = isActitudinalQuestion(
+                      question.alternativas
+                    );
+                    const actitudinalScores = isActitudinal
+                      ? getActitudinalPuntajes(question.alternativas)
+                      : null;
+                    const isCorrect =
+                      !isActitudinal && question.clave_correcta === clave;
                     return (
                       <div
                         key={clave}
                         className={`rounded-xl border p-2.5 ${
-                          isCorrect
-                            ? "border-emerald-500 bg-emerald-50"
-                            : "border-slate-200 bg-slate-50"
+                          isActitudinal
+                            ? "border-amber-300 bg-amber-50/60"
+                            : isCorrect
+                              ? "border-emerald-500 bg-emerald-50"
+                              : "border-slate-200 bg-slate-50"
                         }`}
                       >
                         <div className="mb-1.5 flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-800">
                             Opción {clave}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateQuestion(question.tempId, {
-                                clave_correcta: clave,
-                              })
-                            }
-                            className={`min-h-[48px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                              isCorrect
-                                ? "bg-emerald-700 text-white"
-                                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                            }`}
-                          >
-                            {isCorrect ? "Clave ✓" : "Marcar clave"}
-                          </button>
+                          {isActitudinal && actitudinalScores ? (
+                            <div className="flex items-center gap-1">
+                              <span className="text-[11px] font-bold text-amber-900">
+                                Pts
+                              </span>
+                              <input
+                                type="number"
+                                step="any"
+                                value={actitudinalScores[clave]}
+                                onChange={(event) => {
+                                  const parsed = Number.parseFloat(
+                                    event.target.value
+                                  );
+                                  handleUpdateActitudinalScore(
+                                    question.tempId,
+                                    clave,
+                                    Number.isFinite(parsed) ? parsed : 0
+                                  );
+                                }}
+                                className="min-h-[38px] w-16 rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold text-slate-900"
+                              />
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateQuestion(question.tempId, {
+                                  clave_correcta: clave,
+                                })
+                              }
+                              className={`min-h-[48px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                                isCorrect
+                                  ? "bg-emerald-700 text-white"
+                                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              }`}
+                            >
+                              {isCorrect ? "Clave ✓" : "Marcar clave"}
+                            </button>
+                          )}
                         </div>
                         <input
                           type="text"

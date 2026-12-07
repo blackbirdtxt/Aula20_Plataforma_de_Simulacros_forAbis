@@ -1,7 +1,18 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, MinusCircle, X, XCircle } from "lucide-react";
-import { isValidClave } from "@/lib/scoreCalculator";
+import {
+  AlertTriangle,
+  Award,
+  CheckCircle2,
+  MinusCircle,
+  X,
+  XCircle,
+} from "lucide-react";
+import {
+  getActitudinalPuntajes,
+  isActitudinalQuestion,
+  isValidClave,
+} from "@/lib/scoreCalculator";
 import type { Bloque, EntregaAlumno, Pregunta } from "@/types/database";
 
 interface StudentDetailModalProps {
@@ -126,6 +137,24 @@ export function StudentDetailModal({
                         Blancos: {det?.blancos ?? 0}
                       </span>
                     </div>
+                    {det?.cursos && det.cursos.length > 0 ? (
+                      <div className="mt-2.5 space-y-1 border-t border-slate-200 pt-2">
+                        {det.cursos.map((cursoItem) => (
+                          <div
+                            key={cursoItem.curso}
+                            className="flex items-center justify-between gap-2 text-[11px] text-slate-700"
+                          >
+                            <span className="truncate font-semibold">
+                              {cursoItem.curso} ({cursoItem.buenas}B/
+                              {cursoItem.malas}M/{cursoItem.blancos}Bl)
+                            </span>
+                            <span className="shrink-0 font-mono font-bold text-slate-900">
+                              {Number(cursoItem.puntaje).toFixed(3)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -156,12 +185,31 @@ export function StudentDetailModal({
                 const rawResp =
                   entrega.respuestas?.[String(pregunta.numero_pregunta)];
                 const marked = isValidClave(rawResp) ? rawResp : null;
-                const isCorrect = marked !== null && marked === pregunta.clave_correcta;
-                const isWrong = marked !== null && marked !== pregunta.clave_correcta;
+                const isActitudinal = isActitudinalQuestion(
+                  pregunta.alternativas
+                );
+                const actitudinalScore =
+                  isActitudinal && marked
+                    ? Number(
+                        getActitudinalPuntajes(pregunta.alternativas)[marked] ??
+                          0
+                      )
+                    : null;
+                const isCorrect =
+                  !isActitudinal &&
+                  marked !== null &&
+                  marked === pregunta.clave_correcta;
+                const isWrong =
+                  !isActitudinal &&
+                  marked !== null &&
+                  marked !== pregunta.clave_correcta;
 
                 let cardStyle =
                   "border-slate-300 bg-slate-100 text-slate-800";
-                if (isCorrect) {
+                if (isActitudinal && marked !== null) {
+                  cardStyle =
+                    "border-amber-400 bg-amber-50 text-amber-950";
+                } else if (isCorrect) {
                   cardStyle =
                     "border-emerald-400 bg-emerald-50 text-emerald-950";
                 } else if (isWrong) {
@@ -169,16 +217,23 @@ export function StudentDetailModal({
                 }
 
                 const blockLabel = blockNameById.get(pregunta.bloque_id) ?? "";
+                const courseLabel = pregunta.alternativas?._curso;
 
                 return (
                   <div
                     key={pregunta.id}
-                    title={blockLabel}
+                    title={
+                      courseLabel
+                        ? `${blockLabel} · ${courseLabel}`
+                        : blockLabel
+                    }
                     className={`rounded-xl border p-2.5 text-xs ${cardStyle}`}
                   >
                     <div className="flex items-center justify-between font-bold">
                       <span>P{pregunta.numero_pregunta}</span>
-                      {isCorrect ? (
+                      {isActitudinal ? (
+                        <Award className="h-4 w-4 text-amber-700" />
+                      ) : isCorrect ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-700" />
                       ) : isWrong ? (
                         <XCircle className="h-4 w-4 text-red-700" />
@@ -186,13 +241,26 @@ export function StudentDetailModal({
                         <MinusCircle className="h-4 w-4 text-slate-500" />
                       )}
                     </div>
+                    {courseLabel ? (
+                      <p className="mt-0.5 truncate text-[10px] font-semibold opacity-80">
+                        {courseLabel}
+                      </p>
+                    ) : null}
                     <div className="mt-1.5 flex items-center justify-between font-mono text-[11px]">
                       <span>
                         Alu: <strong>{marked ?? "-"}</strong>
                       </span>
-                      <span>
-                        Clv: <strong>{pregunta.clave_correcta}</strong>
-                      </span>
+                      {isActitudinal ? (
+                        <span className="font-bold text-amber-900">
+                          {actitudinalScore !== null
+                            ? `+${actitudinalScore}`
+                            : "0"}
+                        </span>
+                      ) : (
+                        <span>
+                          Clv: <strong>{pregunta.clave_correcta}</strong>
+                        </span>
+                      )}
                     </div>
                   </div>
                 );

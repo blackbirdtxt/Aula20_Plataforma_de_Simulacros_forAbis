@@ -24,7 +24,13 @@ export type ParsedExamPdfResult = {
 export type ParsedAnswerKeyResult = {
   totalPages: number;
   claves: Record<number, ClaveAlternativa>;
+  cursos: Record<number, string>;
   totalDetected: number;
+};
+
+export type ParsedAnswerKeyDetails = {
+  claves: Record<number, ClaveAlternativa>;
+  cursos: Record<number, string>;
 };
 
 type PositionedTextItem = {
@@ -212,17 +218,63 @@ export function deriveOriginLabelFromFileName(fileName: string): string {
   return withoutExt || "GENERAL";
 }
 
+function hasAnyAlternative(question: ParsedQuestionDraft): boolean {
+  return CLAVE_KEYS.some(
+    (key) => question.alternativas[key].trim().length > 0
+  );
+}
+
+function hasUpcomingAlternativesBeforeNewQuestion(
+  lines: string[],
+  startIndex: number,
+  initialSubNum: number,
+  questionStartRegex: RegExp,
+  altStartRegex: RegExp
+): boolean {
+  let expectedMax = initialSubNum;
+  const limit = Math.min(lines.length, startIndex + 25);
+
+  for (let j = startIndex + 1; j < limit; j += 1) {
+    const nextLine = lines[j]?.trim();
+    if (!nextLine) continue;
+
+    if (altStartRegex.test(nextLine)) {
+      return true;
+    }
+
+    const qMatch = nextLine.match(questionStartRegex);
+    if (qMatch) {
+      const nextNum = Number.parseInt(qMatch[1], 10);
+      if (
+        Number.isFinite(nextNum) &&
+        nextNum > expectedMax &&
+        nextNum <= expectedMax + 2 &&
+        nextNum <= 20
+      ) {
+        expectedMax = nextNum;
+        continue;
+      }
+      return false;
+    }
+  }
+
+  return false;
+}
+
 export function parseQuestionsFromLines(
   lines: string[],
   origenProceso: string,
   defaultBloqueTempId = ""
 ): ParsedQuestionDraft[] {
-  const questionStartRegex = /^(\d{1,3})[\.\)\-]\s+(.*)$/;
+  const questionStartRegex =
+    /^(\d{1,3})(?:[\.\)\-]\s+|\.(?=[A-Za-zÁÉÍÓÚÑáéíóúñ¿¡]))(.*)$/;
   const altStartRegex = /^([A-E])[\.\)]\s+(.*)$/;
 
   const questions: ParsedQuestionDraft[] = [];
   let current: ParsedQuestionDraft | null = null;
   let activeAlt: ClaveAlternativa | null = null;
+  let inSubList = false;
+  let lastSubListNum = 0;
 
   const pushCurrent = () => {
     if (!current) return;
@@ -238,14 +290,46 @@ export function parseQuestionsFromLines(
     }
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
     if (!line) continue;
 
     const qMatch = line.match(questionStartRegex);
     if (qMatch) {
-      pushCurrent();
       const parsedNumber = Number.parseInt(qMatch[1], 10);
+
+      // No cortar una pregunta si aparecen sub-listas numeradas (1., 2., 3., 4.)
+      // dentro del enunciado antes de las alternativas A) a E).
+      if (current && !hasAnyAlternative(current) && Number.isFinite(parsedNumber)) {
+        const continuesSubList =
+          inSubList &&
+          parsedNumber > lastSubListNum &&
+          parsedNumber <= lastSubListNum + 2 &&
+          parsedNumber <= 20;
+
+        const startsSubList =
+          !inSubList &&
+          (parsedNumber === 1 ||
+            (parsedNumber < current.numero_pregunta && parsedNumber <= 10)) &&
+          hasUpcomingAlternativesBeforeNewQuestion(
+            lines,
+            i,
+            parsedNumber,
+            questionStartRegex,
+            altStartRegex
+          );
+
+        if (continuesSubList || startsSubList) {
+          inSubList = true;
+          lastSubListNum = parsedNumber;
+          current.enunciado = current.enunciado
+            ? `${current.enunciado}\n${line}`
+            : line;
+          continue;
+        }
+      }
+
+      pushCurrent();
       current = {
         tempId: generateTempId("q"),
         numero_pregunta: Number.isFinite(parsedNumber)
@@ -259,6 +343,8 @@ export function parseQuestionsFromLines(
         bloque_temp_id: defaultBloqueTempId,
       };
       activeAlt = null;
+      inSubList = false;
+      lastSubListNum = 0;
       continue;
     }
 
@@ -268,6 +354,8 @@ export function parseQuestionsFromLines(
 
     const altMatch = line.match(altStartRegex);
     if (altMatch) {
+      inSubList = false;
+      lastSubListNum = 0;
       const inlineParts = splitInlineAlternatives(line);
       if (inlineParts.length > 1) {
         for (const part of inlineParts) {
@@ -293,7 +381,7 @@ export function parseQuestionsFromLines(
         : line;
     } else {
       current.enunciado = current.enunciado
-        ? `${current.enunciado} ${line}`
+        ? `${current.enunciado}${inSubList ? "\n" : " "}${line}`
         : line;
     }
   }
@@ -301,6 +389,19 @@ export function parseQuestionsFromLines(
   pushCurrent();
   questions.sort((a, b) => a.numero_pregunta - b.numero_pregunta);
   return questions;
+}
+
+export function parseQuestionsFromText(
+  text: string,
+  options?: { origenProceso?: string; defaultBloqueTempId?: string }
+): ParsedQuestionDraft[] {
+  const origenProceso = options?.origenProceso?.trim() || "TEXTO";
+  const lines = text.split(/\r?\n/);
+  return parseQuestionsFromLines(
+    lines,
+    origenProceso,
+    options?.defaultBloqueTempId ?? ""
+  );
 }
 
 export async function parseExamPdf(
@@ -324,10 +425,16 @@ export async function parseExamPdf(
   };
 }
 
-export function parseAnswerKeyText(
-  text: string
-): Record<number, ClaveAlternativa> {
+function cleanDetectedCourseName(raw: string): string {
+  return raw
+    .replace(/^[\s.\-:)|/]+|[\s\-:|/(]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parseAnswerKeyDetailed(text: string): ParsedAnswerKeyDetails {
   const claves: Record<number, ClaveAlternativa> = {};
+  const cursos: Record<number, string> = {};
   const lines = text.split(/\r?\n/);
 
   // Reconoce tanto formatos directos ("1. A", "4:B", "2-c") como filas
@@ -349,11 +456,23 @@ export function parseAnswerKeyText(
         CLAVE_KEYS.includes(letter)
       ) {
         claves[questionNumber] = letter;
+        if (match[3]) {
+          const courseName = cleanDetectedCourseName(match[3]);
+          if (courseName.length > 0) {
+            cursos[questionNumber] = courseName;
+          }
+        }
       }
     }
   }
 
-  return claves;
+  return { claves, cursos };
+}
+
+export function parseAnswerKeyText(
+  text: string
+): Record<number, ClaveAlternativa> {
+  return parseAnswerKeyDetailed(text).claves;
 }
 
 export async function parseAnswerKeyPdf(
@@ -361,11 +480,12 @@ export async function parseAnswerKeyPdf(
 ): Promise<ParsedAnswerKeyResult> {
   const { totalPages, lines } = await extractPdfLinesByPage(file);
   const joinedText = lines.join("\n");
-  const claves = parseAnswerKeyText(joinedText);
+  const { claves, cursos } = parseAnswerKeyDetailed(joinedText);
 
   return {
     totalPages,
     claves,
+    cursos,
     totalDetected: Object.keys(claves).length,
   };
 }

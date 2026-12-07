@@ -12,14 +12,20 @@ import {
 } from "lucide-react";
 import {
   BlockScoreEditor,
+  SIMULACRO_TEMPLATES,
   type BloqueDraft,
+  type SimulacroTemplateId,
 } from "@/components/admin/BlockScoreEditor";
 import {
   PadronUploader,
   type PadronDraft,
 } from "@/components/admin/PadronUploader";
-import { PdfDropzoneParser } from "@/components/admin/PdfDropzoneParser";
+import {
+  applyTemplateBlocksToQuestion,
+  PdfDropzoneParser,
+} from "@/components/admin/PdfDropzoneParser";
 import type { ParsedQuestionDraft } from "@/lib/pdfParser";
+import { DEFAULT_ACTITUDINAL_PUNTAJES } from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
 
 function slugify(value: string): string {
@@ -80,6 +86,8 @@ export default function AdminCrearSimulacroPage() {
   const [restringirPadron, setRestringirPadron] = useState(false);
   const [mostrarResultadosAlumno, setMostrarResultadosAlumno] = useState(false);
 
+  const [selectedTemplateId, setSelectedTemplateId] =
+    useState<SimulacroTemplateId>("personalizado");
   const [bloques, setBloques] = useState<BloqueDraft[]>(createInitialBlocks);
   const [questions, setQuestions] = useState<ParsedQuestionDraft[]>([]);
   const [padronEntries, setPadronEntries] = useState<PadronDraft[]>([]);
@@ -107,6 +115,62 @@ export default function AdminCrearSimulacroPage() {
     if (!isSlugManual) {
       setSlug(slugify(nextTitle));
     }
+  }
+
+  function handleApplyTemplate(
+    templateId: SimulacroTemplateId,
+    nextBloques: BloqueDraft[]
+  ) {
+    setSelectedTemplateId(templateId);
+    setBloques(nextBloques);
+
+    const tplInfo = SIMULACRO_TEMPLATES.find((t) => t.id === templateId);
+    if (tplInfo?.areaSugerida) {
+      const isDefaultOrTemplateArea =
+        area === "GENERAL" ||
+        SIMULACRO_TEMPLATES.some((t) => t.areaSugerida === area);
+      if (isDefaultOrTemplateArea) {
+        setArea(tplInfo.areaSugerida);
+      }
+    }
+
+    if (questions.length > 0) {
+      const fallbackId = nextBloques[0]?.tempId ?? "";
+      setQuestions((prev) =>
+        prev.map((question) => {
+          // Limpiar _actitudinal heredado de una plantilla previa antes de reasignar
+          const cleanAlts = { ...question.alternativas };
+          delete cleanAlts._actitudinal;
+          delete cleanAlts._puntajes;
+          return applyTemplateBlocksToQuestion(
+            { ...question, alternativas: cleanAlts },
+            nextBloques,
+            fallbackId
+          );
+        })
+      );
+    }
+  }
+
+  function handleSyncActitudinalBlock(bloque: BloqueDraft) {
+    const weights =
+      bloque.puntajes_actitudinales ?? DEFAULT_ACTITUDINAL_PUNTAJES;
+    setQuestions((prev) =>
+      prev.map((question) => {
+        if (question.bloque_temp_id !== bloque.tempId) return question;
+        return {
+          ...question,
+          alternativas: {
+            ...question.alternativas,
+            _actitudinal: true,
+            _puntajes: { ...weights },
+          },
+        };
+      })
+    );
+    setSuccessMessage(
+      `Se aplicaron los puntajes actitudinales a todas las preguntas del bloque "${bloque.nombre}".`
+    );
   }
 
   async function handleSaveSimulacro(event: FormEvent<HTMLFormElement>) {
@@ -515,6 +579,9 @@ export default function AdminCrearSimulacroPage() {
             bloques={bloques}
             onChange={setBloques}
             questionCountByBlock={questionCountByBlock}
+            selectedTemplateId={selectedTemplateId}
+            onApplyTemplate={handleApplyTemplate}
+            onSyncActitudinalBlock={handleSyncActitudinalBlock}
           />
 
           {/* Importador PDF y Tabla de Verificación */}
