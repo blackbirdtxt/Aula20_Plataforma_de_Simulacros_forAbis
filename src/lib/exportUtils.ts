@@ -1,0 +1,311 @@
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
+import { isValidClave } from "@/lib/scoreCalculator";
+import type {
+  Bloque,
+  EntregaAlumno,
+  Pregunta,
+  Simulacro,
+} from "@/types/database";
+
+export type RankedEntrega = {
+  puesto: number;
+  entrega: EntregaAlumno;
+};
+
+export function rankEntregas(entregas: EntregaAlumno[]): RankedEntrega[] {
+  const sorted = [...entregas].sort((a, b) => {
+    const scoreDiff = Number(b.puntaje_total) - Number(a.puntaje_total);
+    if (scoreDiff !== 0) return scoreDiff;
+    const buenasDiff = b.total_buenas - a.total_buenas;
+    if (buenasDiff !== 0) return buenasDiff;
+    return (
+      new Date(a.enviado_at).getTime() - new Date(b.enviado_at).getTime()
+    );
+  });
+
+  return sorted.map((entrega, index) => ({
+    puesto: index + 1,
+    entrega,
+  }));
+}
+
+function formatDateTimeExport(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("es-PE", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function buildSafeFileName(slugOrTitle: string, suffix: string): string {
+  const safe =
+    slugOrTitle
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9-_]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "simulacro-aula20";
+  return `${safe}-${suffix}`;
+}
+
+function computeColWidths(rows: Array<Array<string | number>>) {
+  if (rows.length === 0) return [];
+  const colCount = rows[0].length;
+  const widths: Array<{ wch: number }> = [];
+  for (let col = 0; col < colCount; col += 1) {
+    let maxLen = 8;
+    for (const row of rows) {
+      const cellStr = String(row[col] ?? "");
+      if (cellStr.length > maxLen) maxLen = cellStr.length;
+    }
+    widths.push({ wch: Math.min(42, maxLen + 3) });
+  }
+  return widths;
+}
+
+export function exportResultsToExcel(params: {
+  simulacro: Simulacro;
+  bloques: Bloque[];
+  preguntas: Pregunta[];
+  entregas: EntregaAlumno[];
+}): void {
+  const { simulacro, bloques, preguntas, entregas } = params;
+  const ranked = rankEntregas(entregas);
+  const sortedBlocks = [...bloques].sort((a, b) => a.orden - b.orden);
+  const sortedQuestions = [...preguntas].sort(
+    (a, b) => a.numero_pregunta - b.numero_pregunta
+  );
+
+  // Hoja 1: Ranking General
+  const sheet1Header = [
+    "Puesto",
+    "DNI/Código",
+    "Nombre Completo",
+    "Aula/Turno",
+    "Puntaje Total",
+    "Buenas",
+    "Malas",
+    "Blancos",
+    "Reinicios Anti-Trampa",
+    "Fecha/Hora Envío",
+  ];
+  const sheet1Rows = ranked.map(({ puesto, entrega }) => [
+    puesto,
+    entrega.dni_codigo,
+    entrega.nombre_completo,
+    entrega.aula_turno,
+    Number(Number(entrega.puntaje_total).toFixed(3)),
+    entrega.total_buenas,
+    entrega.total_malas,
+    entrega.total_blancos,
+    entrega.reinicios_antitrampa,
+    formatDateTimeExport(entrega.enviado_at),
+  ]);
+  const sheet1AoA = [sheet1Header, ...sheet1Rows];
+  const ws1 = XLSX.utils.aoa_to_sheet(sheet1AoA);
+  ws1["!cols"] = computeColWidths(sheet1AoA);
+
+  // Hoja 2: Detalle por Bloques
+  const sheet2Header: string[] = [
+    "Puesto",
+    "DNI/Código",
+    "Nombre Completo",
+    "Aula/Turno",
+    "Puntaje Total",
+  ];
+  for (const bloque of sortedBlocks) {
+    sheet2Header.push(
+      `${bloque.nombre} - Buenas`,
+      `${bloque.nombre} - Malas`,
+      `${bloque.nombre} - Puntaje`
+    );
+  }
+  const sheet2Rows = ranked.map(({ puesto, entrega }) => {
+    const detalleMap = new Map(
+      (entrega.detalle_bloques ?? []).map((d) => [d.bloque_id, d])
+    );
+    const row: Array<string | number> = [
+      puesto,
+      entrega.dni_codigo,
+      entrega.nombre_completo,
+      entrega.aula_turno,
+      Number(Number(entrega.puntaje_total).toFixed(3)),
+    ];
+    for (const bloque of sortedBlocks) {
+      const det = detalleMap.get(bloque.id);
+      row.push(
+        det?.buenas ?? 0,
+        det?.malas ?? 0,
+        det ? Number(Number(det.puntaje).toFixed(3)) : 0
+      );
+    }
+    return row;
+  });
+  const sheet2AoA = [sheet2Header, ...sheet2Rows];
+  const ws2 = XLSX.utils.aoa_to_sheet(sheet2AoA);
+  ws2["!cols"] = computeColWidths(sheet2AoA);
+
+  // Hoja 3: Sabana de Respuestas
+  const sheet3Header: string[] = [
+    "Puesto",
+    "DNI/Código",
+    "Nombre Completo",
+    ...sortedQuestions.map((q) => `P${q.numero_pregunta}`),
+  ];
+  const sheet3Rows = ranked.map(({ puesto, entrega }) => {
+    const respuestas = entrega.respuestas ?? {};
+    const answersRow = sortedQuestions.map((q) => {
+      const val = respuestas[String(q.numero_pregunta)];
+      return isValidClave(val) ? val : "-";
+    });
+    return [
+      puesto,
+      entrega.dni_codigo,
+      entrega.nombre_completo,
+      ...answersRow,
+    ];
+  });
+  const sheet3AoA = [sheet3Header, ...sheet3Rows];
+  const ws3 = XLSX.utils.aoa_to_sheet(sheet3AoA);
+  ws3["!cols"] = computeColWidths(sheet3AoA);
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, ws1, "Ranking General");
+  XLSX.utils.book_append_sheet(workbook, ws2, "Detalle por Bloques");
+  XLSX.utils.book_append_sheet(workbook, ws3, "Sabana de Respuestas");
+
+  const fileName = buildSafeFileName(
+    simulacro.slug || simulacro.titulo,
+    "resultados.xlsx"
+  );
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function exportResultsToPdf(params: {
+  simulacro: Simulacro;
+  bloques: Bloque[];
+  entregas: EntregaAlumno[];
+}): void {
+  const { simulacro, bloques, entregas } = params;
+  const ranked = rankEntregas(entregas);
+  const sortedBlocks = [...bloques].sort((a, b) => a.orden - b.orden);
+
+  const totalEntregados = entregas.length;
+  const promedio =
+    totalEntregados > 0
+      ? entregas.reduce((acc, e) => acc + Number(e.puntaje_total), 0) /
+        totalEntregados
+      : 0;
+  const notaMaxima =
+    totalEntregados > 0
+      ? Math.max(...entregas.map((e) => Number(e.puntaje_total)))
+      : 0;
+  const totalAlertas = entregas.reduce(
+    (acc, e) => acc + Number(e.reinicios_antitrampa || 0),
+    0
+  );
+
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: "a4",
+  });
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(30, 27, 75);
+  doc.text("AULA 20 — ACTA DE RESULTADOS OFICIAL", 14, 16);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Simulacro: ${simulacro.titulo}`, 14, 23);
+  doc.text(
+    `Área: ${simulacro.area || "GENERAL"}   |   Fecha: ${formatDateTimeExport(
+      simulacro.fecha_inicio
+    )}   |   Duración: ${simulacro.duracion_minutos} min`,
+    14,
+    29
+  );
+  doc.text(
+    `Entregados: ${totalEntregados}   |   Promedio: ${promedio.toFixed(
+      3
+    )}   |   Nota Máxima: ${notaMaxima.toFixed(
+      3
+    )}   |   Reinicios Anti-Trampa: ${totalAlertas}`,
+    14,
+    35
+  );
+
+  const headRow = [
+    "Puesto",
+    "DNI/Código",
+    "Nombre Completo",
+    "Aula/Turno",
+    "Buenas",
+    "Malas",
+    "Blancos",
+    ...sortedBlocks.map((b) => b.nombre),
+    "Puntaje Total",
+    "Reinicios",
+  ];
+
+  const bodyRows = ranked.map(({ puesto, entrega }) => {
+    const detalleMap = new Map(
+      (entrega.detalle_bloques ?? []).map((d) => [d.bloque_id, d])
+    );
+    return [
+      String(puesto),
+      entrega.dni_codigo,
+      entrega.nombre_completo,
+      entrega.aula_turno,
+      String(entrega.total_buenas),
+      String(entrega.total_malas),
+      String(entrega.total_blancos),
+      ...sortedBlocks.map((bloque) => {
+        const det = detalleMap.get(bloque.id);
+        return det ? Number(det.puntaje).toFixed(3) : "0.000";
+      }),
+      Number(entrega.puntaje_total).toFixed(3),
+      String(entrega.reinicios_antitrampa),
+    ];
+  });
+
+  autoTable(doc, {
+    startY: 41,
+    head: [headRow],
+    body: bodyRows,
+    styles: {
+      fontSize: 8,
+      cellPadding: 2,
+      overflow: "linebreak",
+    },
+    headStyles: {
+      fillColor: [49, 46, 129],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    didDrawPage: (data) => {
+      const pageCount = doc.getNumberOfPages();
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Página ${data.pageNumber} de ${pageCount}`,
+        doc.internal.pageSize.getWidth() - 32,
+        doc.internal.pageSize.getHeight() - 8
+      );
+    },
+  });
+
+  const fileName = buildSafeFileName(
+    simulacro.slug || simulacro.titulo,
+    "acta-oficial.pdf"
+  );
+  doc.save(fileName);
+}

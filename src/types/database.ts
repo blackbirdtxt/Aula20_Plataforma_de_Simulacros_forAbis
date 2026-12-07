@@ -1,0 +1,263 @@
+export type ClaveAlternativa = "A" | "B" | "C" | "D" | "E";
+
+export type AlternativasPregunta = {
+  A: string;
+  B: string;
+  C: string;
+  D: string;
+  E: string;
+};
+
+export type RespuestasAlumno = Record<string, ClaveAlternativa | null>;
+
+export type DetalleBloqueEntrega = {
+  bloque_id: string;
+  nombre: string;
+  orden: number;
+  buenas: number;
+  malas: number;
+  blancos: number;
+  puntaje: number;
+};
+
+export type Simulacro = {
+  id: string;
+  titulo: string;
+  slug: string;
+  area: string | null;
+  fecha_inicio: string;
+  duracion_minutos: number;
+  restringir_padron: boolean;
+  mostrar_resultados_alumno: boolean;
+  created_at: string;
+};
+
+export type SimulacroInsert = {
+  id?: string;
+  titulo: string;
+  slug: string;
+  area?: string | null;
+  fecha_inicio: string;
+  duracion_minutos?: number;
+  restringir_padron?: boolean;
+  mostrar_resultados_alumno?: boolean;
+  created_at?: string;
+};
+
+export type SimulacroUpdate = Partial<SimulacroInsert>;
+
+export type Bloque = {
+  id: string;
+  simulacro_id: string;
+  nombre: string;
+  orden: number;
+  puntos_favor: number;
+  puntos_contra: number;
+  puntos_blanco: number;
+};
+
+export type BloqueInsert = {
+  id?: string;
+  simulacro_id: string;
+  nombre: string;
+  orden: number;
+  puntos_favor?: number;
+  puntos_contra?: number;
+  puntos_blanco?: number;
+};
+
+export type BloqueUpdate = Partial<BloqueInsert>;
+
+export type Pregunta = {
+  id: string;
+  simulacro_id: string;
+  bloque_id: string;
+  numero_pregunta: number;
+  origen_proceso: string | null;
+  enunciado: string;
+  imagen_url: string | null;
+  alternativas: AlternativasPregunta;
+  clave_correcta: ClaveAlternativa;
+};
+
+export type PreguntaInsert = {
+  id?: string;
+  simulacro_id: string;
+  bloque_id: string;
+  numero_pregunta: number;
+  origen_proceso?: string | null;
+  enunciado: string;
+  imagen_url?: string | null;
+  alternativas: AlternativasPregunta;
+  clave_correcta: ClaveAlternativa;
+};
+
+export type PreguntaUpdate = Partial<PreguntaInsert>;
+
+export type PadronHabilitado = {
+  id: string;
+  simulacro_id: string;
+  dni_codigo: string;
+  nombre_completo: string | null;
+  aula_turno: string | null;
+};
+
+export type PadronHabilitadoInsert = {
+  id?: string;
+  simulacro_id: string;
+  dni_codigo: string;
+  nombre_completo?: string | null;
+  aula_turno?: string | null;
+};
+
+export type PadronHabilitadoUpdate = Partial<PadronHabilitadoInsert>;
+
+export type EntregaAlumno = {
+  id: string;
+  simulacro_id: string;
+  dni_codigo: string;
+  nombre_completo: string;
+  aula_turno: string;
+  respuestas: RespuestasAlumno;
+  detalle_bloques: DetalleBloqueEntrega[];
+  puntaje_total: number;
+  total_buenas: number;
+  total_malas: number;
+  total_blancos: number;
+  reinicios_antitrampa: number;
+  enviado_at: string;
+};
+
+export type EntregaAlumnoInsert = {
+  id?: string;
+  simulacro_id: string;
+  dni_codigo: string;
+  nombre_completo: string;
+  aula_turno: string;
+  respuestas: RespuestasAlumno;
+  detalle_bloques?: DetalleBloqueEntrega[];
+  puntaje_total?: number;
+  total_buenas?: number;
+  total_malas?: number;
+  total_blancos?: number;
+  reinicios_antitrampa?: number;
+  enviado_at?: string;
+};
+
+export type EntregaAlumnoUpdate = Partial<EntregaAlumnoInsert>;
+
+export type ConfiguracionPlataforma = {
+  id: string;
+  color_primario: string;
+  color_primario_hover: string;
+  color_acento_suave: string;
+  color_acento_texto: string;
+  color_fondo: string;
+  color_superficie: string;
+  color_texto: string;
+  avatar_advertencia_url: string | null;
+  avatar_duda_url: string | null;
+  avatar_exito_url: string | null;
+  updated_at: string;
+};
+
+export type ConfiguracionPlataformaInsert = {
+  id?: string;
+  color_primario?: string;
+  color_primario_hover?: string;
+  color_acento_suave?: string;
+  color_acento_texto?: string;
+  color_fondo?: string;
+  color_superficie?: string;
+  color_texto?: string;
+  avatar_advertencia_url?: string | null;
+  avatar_duda_url?: string | null;
+  avatar_exito_url?: string | null;
+  updated_at?: string;
+};
+
+export type ConfiguracionPlataformaUpdate = Partial<ConfiguracionPlataformaInsert>;
+
+export type Database = {
+  public: {
+    Tables: {
+      simulacros: {
+        Row: Simulacro;
+        Insert: SimulacroInsert;
+        Update: SimulacroUpdate;
+        Relationships: [];
+      };
+      bloques: {
+        Row: Bloque;
+        Insert: BloqueInsert;
+        Update: BloqueUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "bloques_simulacro_id_fkey";
+            columns: ["simulacro_id"];
+            isOneToOne: false;
+            referencedRelation: "simulacros";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      preguntas: {
+        Row: Pregunta;
+        Insert: PreguntaInsert;
+        Update: PreguntaUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "preguntas_simulacro_id_fkey";
+            columns: ["simulacro_id"];
+            isOneToOne: false;
+            referencedRelation: "simulacros";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "preguntas_bloque_id_fkey";
+            columns: ["bloque_id"];
+            isOneToOne: false;
+            referencedRelation: "bloques";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      padron_habilitados: {
+        Row: PadronHabilitado;
+        Insert: PadronHabilitadoInsert;
+        Update: PadronHabilitadoUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "padron_habilitados_simulacro_id_fkey";
+            columns: ["simulacro_id"];
+            isOneToOne: false;
+            referencedRelation: "simulacros";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      entregas_alumnos: {
+        Row: EntregaAlumno;
+        Insert: EntregaAlumnoInsert;
+        Update: EntregaAlumnoUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "entregas_alumnos_simulacro_id_fkey";
+            columns: ["simulacro_id"];
+            isOneToOne: false;
+            referencedRelation: "simulacros";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      configuracion_plataforma: {
+        Row: ConfiguracionPlataforma;
+        Insert: ConfiguracionPlataformaInsert;
+        Update: ConfiguracionPlataformaUpdate;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+  };
+};

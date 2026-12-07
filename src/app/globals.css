@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --brand-primary: #4338ca;
+  --brand-primary-hover: #3730a3;
+  --brand-soft: #eef2ff;
+  --brand-soft-text: #3730a3;
+  --app-bg: #f8fafc;
+  --app-surface: #ffffff;
+  --app-text: #0f172a;
+}
+
+@theme inline {
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-text: var(--brand-soft-text);
+  --color-brand-border: color-mix(in oklab, var(--brand-primary) 28%, #ffffff);
+  --color-app-bg: var(--app-bg);
+  --color-app-surface: var(--app-surface);
+  --color-app-text: var(--app-text);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Animaciones CSS ultra ligeras (solo transform GPU, cero consumo de JS/RAM) */
+@keyframes tutoraFloatBreathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.025);
+  }
+}
+
+@keyframes tutoraFloatCurious {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translate3d(0, -2.5px, 0) rotate(-1.6deg) scale(1.02);
+  }
+  70% {
+    transform: translate3d(0, -1.5px, 0) rotate(1.6deg) scale(1.015);
+  }
+}
+
+@keyframes tutoraFloatAlert {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) scale(1.03);
+  }
+}
+
+.tutora-anim-exito {
+  animation: tutoraFloatBreathe 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tutora-anim-duda {
+  animation: tutoraFloatCurious 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tutora-anim-advertencia {
+  animation: tutoraFloatAlert 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutora-anim-exito,
+  .tutora-anim-duda,
+  .tutora-anim-advertencia {
+    animation: none;
+    will-change: auto;
+  }
+}

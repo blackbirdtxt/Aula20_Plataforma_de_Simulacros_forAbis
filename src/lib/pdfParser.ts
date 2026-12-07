@@ -1,0 +1,360 @@
+import type {
+  AlternativasPregunta,
+  ClaveAlternativa,
+} from "@/types/database";
+
+export type ParsedQuestionDraft = {
+  tempId: string;
+  numero_pregunta: number;
+  origen_proceso: string;
+  enunciado: string;
+  imagen_url: string | null;
+  alternativas: AlternativasPregunta;
+  clave_correcta: ClaveAlternativa;
+  bloque_temp_id: string;
+};
+
+export type ParsedExamPdfResult = {
+  origenProceso: string;
+  totalPages: number;
+  questions: ParsedQuestionDraft[];
+  rawTextPreview: string;
+};
+
+export type ParsedAnswerKeyResult = {
+  totalPages: number;
+  claves: Record<number, ClaveAlternativa>;
+  totalDetected: number;
+};
+
+type PositionedTextItem = {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+};
+
+const CLAVE_KEYS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
+
+function createEmptyAlternativas(): AlternativasPregunta {
+  return {
+    A: "",
+    B: "",
+    C: "",
+    D: "",
+    E: "",
+  };
+}
+
+function generateTempId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+async function getPdfJs() {
+  const pdfjs = await import("pdfjs-dist");
+  if (typeof window !== "undefined") {
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  }
+  return pdfjs;
+}
+
+function groupItemsIntoLines(items: PositionedTextItem[]): string[] {
+  if (items.length === 0) return [];
+
+  const sorted = [...items].sort((a, b) => {
+    if (Math.abs(b.y - a.y) > 3.5) {
+      return b.y - a.y;
+    }
+    return a.x - b.x;
+  });
+
+  const rows: PositionedTextItem[][] = [];
+  for (const item of sorted) {
+    const lastRow = rows[rows.length - 1];
+    if (!lastRow) {
+      rows.push([item]);
+      continue;
+    }
+    const avgY =
+      lastRow.reduce((sum, entry) => sum + entry.y, 0) / lastRow.length;
+    if (Math.abs(item.y - avgY) <= 4.5) {
+      lastRow.push(item);
+    } else {
+      rows.push([item]);
+    }
+  }
+
+  return rows
+    .map((row) => {
+      row.sort((a, b) => a.x - b.x);
+      let line = "";
+      let prevEndX: number | null = null;
+      for (const item of row) {
+        const text = item.str;
+        if (!text) continue;
+        if (prevEndX !== null && item.x - prevEndX > 2.5 && !line.endsWith(" ") && !text.startsWith(" ")) {
+          line += " ";
+        }
+        line += text;
+        prevEndX = item.x + item.width;
+      }
+      return line.replace(/\s+/g, " ").trim();
+    })
+    .filter((line) => line.length > 0);
+}
+
+function extractLinesFromPageItems(
+  items: PositionedTextItem[],
+  pageWidth: number
+): string[] {
+  if (items.length === 0) return [];
+
+  const midX = pageWidth / 2;
+  const crossingItems = items.filter(
+    (item) => item.x < midX - 24 && item.x + item.width > midX + 24
+  );
+  const leftItems = items.filter((item) => item.x + item.width <= midX + 12);
+  const rightItems = items.filter((item) => item.x >= midX - 12);
+
+  const looksLikeTwoColumns =
+    leftItems.length >= 12 &&
+    rightItems.length >= 12 &&
+    crossingItems.length <= Math.max(3, Math.floor(items.length * 0.04));
+
+  if (looksLikeTwoColumns) {
+    return [
+      ...groupItemsIntoLines(leftItems),
+      ...groupItemsIntoLines(rightItems),
+    ];
+  }
+
+  return groupItemsIntoLines(items);
+}
+
+async function extractPdfLinesByPage(file: File): Promise<{
+  totalPages: number;
+  lines: string[];
+}> {
+  const pdfjs = await getPdfJs();
+  const buffer = await file.arrayBuffer();
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+  });
+  const pdfDocument = await loadingTask.promise;
+  const totalPages = pdfDocument.numPages;
+
+  const allLines: string[] = [];
+
+  try {
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
+      const page = await pdfDocument.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const textContent = await page.getTextContent();
+
+      const positionedItems: PositionedTextItem[] = [];
+      for (const rawItem of textContent.items) {
+        if ("str" in rawItem && typeof rawItem.str === "string") {
+          const trimmed = rawItem.str.trim();
+          if (!trimmed) continue;
+          const transform = Array.isArray(rawItem.transform)
+            ? rawItem.transform
+            : [1, 0, 0, 1, 0, 0];
+          positionedItems.push({
+            str: rawItem.str,
+            x: Number(transform[4] ?? 0),
+            y: Number(transform[5] ?? 0),
+            width: typeof rawItem.width === "number" ? rawItem.width : 0,
+          });
+        }
+      }
+
+      const pageLines = extractLinesFromPageItems(positionedItems, viewport.width);
+      allLines.push(...pageLines);
+    }
+  } finally {
+    await pdfDocument.cleanup();
+    await loadingTask.destroy();
+  }
+
+  return {
+    totalPages,
+    lines: allLines,
+  };
+}
+
+function splitInlineAlternatives(line: string): Array<{
+  key: ClaveAlternativa;
+  text: string;
+}> {
+  const matches = Array.from(
+    line.matchAll(/(?:^|\s)([A-E])[\.\)]\s+/g)
+  );
+  if (matches.length === 0) return [];
+
+  const result: Array<{ key: ClaveAlternativa; text: string }> = [];
+  for (let i = 0; i < matches.length; i += 1) {
+    const current = matches[i];
+    const key = current[1] as ClaveAlternativa;
+    const contentStart = (current.index ?? 0) + current[0].length;
+    const contentEnd =
+      i + 1 < matches.length ? (matches[i + 1].index ?? line.length) : line.length;
+    const text = line.slice(contentStart, contentEnd).trim();
+    result.push({ key, text });
+  }
+  return result;
+}
+
+export function deriveOriginLabelFromFileName(fileName: string): string {
+  const withoutExt = fileName.replace(/\.pdf$/i, "").trim();
+  return withoutExt || "GENERAL";
+}
+
+export function parseQuestionsFromLines(
+  lines: string[],
+  origenProceso: string,
+  defaultBloqueTempId = ""
+): ParsedQuestionDraft[] {
+  const questionStartRegex = /^(\d{1,3})[\.\)\-]\s+(.*)$/;
+  const altStartRegex = /^([A-E])[\.\)]\s+(.*)$/;
+
+  const questions: ParsedQuestionDraft[] = [];
+  let current: ParsedQuestionDraft | null = null;
+  let activeAlt: ClaveAlternativa | null = null;
+
+  const pushCurrent = () => {
+    if (!current) return;
+    current.enunciado = current.enunciado.trim();
+    for (const key of CLAVE_KEYS) {
+      current.alternativas[key] = current.alternativas[key].trim();
+    }
+    if (
+      current.enunciado.length > 0 ||
+      CLAVE_KEYS.some((key) => current?.alternativas[key].length)
+    ) {
+      questions.push(current);
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const qMatch = line.match(questionStartRegex);
+    if (qMatch) {
+      pushCurrent();
+      const parsedNumber = Number.parseInt(qMatch[1], 10);
+      current = {
+        tempId: generateTempId("q"),
+        numero_pregunta: Number.isFinite(parsedNumber)
+          ? parsedNumber
+          : questions.length + 1,
+        origen_proceso: origenProceso,
+        enunciado: qMatch[2].trim(),
+        imagen_url: null,
+        alternativas: createEmptyAlternativas(),
+        clave_correcta: "A",
+        bloque_temp_id: defaultBloqueTempId,
+      };
+      activeAlt = null;
+      continue;
+    }
+
+    if (!current) {
+      continue;
+    }
+
+    const altMatch = line.match(altStartRegex);
+    if (altMatch) {
+      const inlineParts = splitInlineAlternatives(line);
+      if (inlineParts.length > 1) {
+        for (const part of inlineParts) {
+          current.alternativas[part.key] = current.alternativas[part.key]
+            ? `${current.alternativas[part.key]} ${part.text}`
+            : part.text;
+          activeAlt = part.key;
+        }
+      } else {
+        const key = altMatch[1] as ClaveAlternativa;
+        const text = altMatch[2].trim();
+        current.alternativas[key] = current.alternativas[key]
+          ? `${current.alternativas[key]} ${text}`
+          : text;
+        activeAlt = key;
+      }
+      continue;
+    }
+
+    if (activeAlt) {
+      current.alternativas[activeAlt] = current.alternativas[activeAlt]
+        ? `${current.alternativas[activeAlt]} ${line}`
+        : line;
+    } else {
+      current.enunciado = current.enunciado
+        ? `${current.enunciado} ${line}`
+        : line;
+    }
+  }
+
+  pushCurrent();
+  return questions;
+}
+
+export async function parseExamPdf(
+  file: File,
+  options?: { origenProceso?: string; defaultBloqueTempId?: string }
+): Promise<ParsedExamPdfResult> {
+  const origenProceso =
+    options?.origenProceso?.trim() || deriveOriginLabelFromFileName(file.name);
+  const { totalPages, lines } = await extractPdfLinesByPage(file);
+  const questions = parseQuestionsFromLines(
+    lines,
+    origenProceso,
+    options?.defaultBloqueTempId ?? ""
+  );
+
+  return {
+    origenProceso,
+    totalPages,
+    questions,
+    rawTextPreview: lines.slice(0, 60).join("\n"),
+  };
+}
+
+export function parseAnswerKeyText(
+  text: string
+): Record<number, ClaveAlternativa> {
+  const claves: Record<number, ClaveAlternativa> = {};
+  const pairRegex = /(?:^|[\s,;])(\d{1,3})[\.\-\s:)]+([A-E])(?=$|[\s,;.)])/gi;
+
+  for (const match of text.matchAll(pairRegex)) {
+    const questionNumber = Number.parseInt(match[1], 10);
+    const letter = match[2].toUpperCase() as ClaveAlternativa;
+    if (
+      Number.isFinite(questionNumber) &&
+      questionNumber >= 1 &&
+      questionNumber <= 500 &&
+      CLAVE_KEYS.includes(letter)
+    ) {
+      claves[questionNumber] = letter;
+    }
+  }
+
+  return claves;
+}
+
+export async function parseAnswerKeyPdf(
+  file: File
+): Promise<ParsedAnswerKeyResult> {
+  const { totalPages, lines } = await extractPdfLinesByPage(file);
+  const joinedText = lines.join("\n");
+  const claves = parseAnswerKeyText(joinedText);
+
+  return {
+    totalPages,
+    claves,
+    totalDetected: Object.keys(claves).length,
+  };
+}
