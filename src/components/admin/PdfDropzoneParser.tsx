@@ -1242,94 +1242,54 @@ export function PdfDropzoneParser({
       ) : null}
 
       {/* Barra de Herramientas de Verificación y Edición Rápida */}
-      <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-end">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Desde P#
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={rangeStart}
-                onChange={(event) => setRangeStart(event.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Hasta P#
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={rangeEnd}
-                onChange={(event) => setRangeEnd(event.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Asignar al bloque
-              </label>
-              <select
-                value={effectiveRangeBlockId}
-                onChange={(event) => setRangeBlockId(event.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
-              >
-                {bloques.map((bloque) => (
-                  <option key={bloque.tempId} value={bloque.tempId}>
-                    {bloque.nombre || `Bloque ${bloque.orden}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="button"
-              onClick={handleAssignBlockByRange}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              <Layers className="h-4 w-4" />
-              <span>Aplicar rango</span>
-            </button>
+      <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+        {/* Fila superior: Título + contador a la izquierda, 4 botones en fila horizontal a la derecha */}
+        <div className="flex flex-col gap-3 border-b border-slate-200 pb-3.5 lg:flex-row lg:items-center lg:justify-between dark:border-slate-700">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Preguntas del Simulacro
+            </h3>
+            <span className="inline-flex h-7 items-center rounded-full bg-brand-soft px-2.5 text-xs font-bold text-brand-soft-text">
+              {questions.length} cargadas
+            </span>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleRenumberSequential}
               disabled={questions.length === 0}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-40"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-50 disabled:text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:disabled:border-slate-700 dark:disabled:bg-slate-900 dark:disabled:text-slate-500"
             >
               <ListOrdered className="h-4 w-4" />
               <span>Renumerar 1..N</span>
             </button>
+
             <button
               type="button"
               onClick={handleAddManualQuestion}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-white px-4 text-sm font-semibold text-brand-soft-text hover:bg-brand-soft"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-white px-3.5 text-xs font-semibold text-brand-soft-text hover:bg-brand-soft dark:bg-slate-800 dark:hover:bg-slate-700"
             >
               <Plus className="h-4 w-4" />
-              <span>Agregar pregunta manual</span>
+              <span>+ Agregar pregunta manual</span>
             </button>
 
             {confirmClearKeys ? (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1">
-                <span className="text-xs font-bold text-amber-950">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 dark:border-amber-700 dark:bg-amber-950/50">
+                <span className="text-xs font-bold text-amber-950 dark:text-amber-200">
                   ¿Limpiar claves?
                 </span>
                 <button
                   type="button"
                   onClick={handleClearAllKeys}
-                  className="min-h-[38px] rounded-lg bg-amber-700 px-3 text-xs font-bold text-white hover:bg-amber-800"
+                  className="min-h-[34px] rounded-lg bg-amber-700 px-3 text-xs font-bold text-white hover:bg-amber-800"
                 >
                   Confirmar
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearKeys(false)}
-                  className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   Cancelar
                 </button>
@@ -1342,7 +1302,7 @@ export function PdfDropzoneParser({
                   setConfirmClearKeys(true);
                   setConfirmClearQuestions(false);
                 }}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 text-sm font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-40"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-50 disabled:text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:disabled:border-slate-700 dark:disabled:bg-slate-900 dark:disabled:text-slate-500"
               >
                 <KeyRound className="h-4 w-4" />
                 <span>Limpiar claves</span>
@@ -1350,21 +1310,21 @@ export function PdfDropzoneParser({
             )}
 
             {confirmClearQuestions ? (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1">
-                <span className="text-xs font-bold text-red-900">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1 dark:border-red-800 dark:bg-red-950/50">
+                <span className="text-xs font-bold text-red-900 dark:text-red-200">
                   ¿Vaciar {questions.length} preguntas?
                 </span>
                 <button
                   type="button"
                   onClick={handleClearAllQuestions}
-                  className="min-h-[38px] rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800"
+                  className="min-h-[34px] rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800"
                 >
                   Vaciar
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearQuestions(false)}
-                  className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   Cancelar
                 </button>
@@ -1377,7 +1337,7 @@ export function PdfDropzoneParser({
                   setConfirmClearQuestions(true);
                   setConfirmClearKeys(false);
                 }}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-50 disabled:text-slate-600 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-red-950/40 dark:disabled:border-slate-700 dark:disabled:bg-slate-900 dark:disabled:text-slate-500"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Vaciar preguntas cargadas</span>
@@ -1386,12 +1346,64 @@ export function PdfDropzoneParser({
           </div>
         </div>
 
+        {/* Fila siguiente: Controles de asignación de rango alineados en barra de ancho completo */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4 sm:items-end">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Desde P#
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={rangeStart}
+              onChange={(event) => setRangeStart(event.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Hasta P#
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={rangeEnd}
+              onChange={(event) => setRangeEnd(event.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Asignar al bloque
+            </label>
+            <select
+              value={effectiveRangeBlockId}
+              onChange={(event) => setRangeBlockId(event.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {bloques.map((bloque) => (
+                <option key={bloque.tempId} value={bloque.tempId}>
+                  {bloque.nombre || `Bloque ${bloque.orden}`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={handleAssignBlockByRange}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+          >
+            <Layers className="h-4 w-4" />
+            <span>Aplicar rango</span>
+          </button>
+        </div>
+
         {/* Actitudinal por Rango (UNMSM) */}
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-800/60 dark:bg-amber-950/30">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex-1">
-              <p className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
-                <Award className="h-4 w-4 text-amber-700" />
+              <p className="flex items-center gap-1.5 text-xs font-bold text-amber-950 dark:text-amber-200">
+                <Award className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                 <span>
                   Actitudinal por Rango (UNMSM, ej. P{rangeStart || "1"}–P
                   {rangeEnd || "10"} · 0 pts en contra)
@@ -1400,7 +1412,7 @@ export function PdfDropzoneParser({
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {CLAVE_OPTIONS.map((clave) => (
                   <div key={clave}>
-                    <label className="mb-0.5 block text-[11px] font-bold text-amber-900">
+                    <label className="mb-0.5 block text-[11px] font-bold text-amber-900 dark:text-amber-200">
                       Opción {clave}
                     </label>
                     <input
@@ -1414,7 +1426,7 @@ export function PdfDropzoneParser({
                           [clave]: Number.isFinite(parsed) ? parsed : 0,
                         }));
                       }}
-                      className="min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-bold text-slate-900"
+                      className="min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-bold text-slate-900 dark:border-amber-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
                 ))}
@@ -1426,7 +1438,7 @@ export function PdfDropzoneParser({
                 type="button"
                 disabled={questions.length === 0}
                 onClick={() => handleApplyActitudinalByRange(true)}
-                className="min-h-[44px] rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-40"
+                className="min-h-[44px] rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-amber-600/50"
               >
                 Aplicar Actitudinal (P{rangeStart || "1"}–P{rangeEnd || "10"})
               </button>
@@ -1434,7 +1446,7 @@ export function PdfDropzoneParser({
                 type="button"
                 disabled={questions.length === 0}
                 onClick={() => handleApplyActitudinalByRange(false)}
-                className="min-h-[44px] rounded-xl border border-amber-400 bg-white px-3 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-50 disabled:text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:disabled:border-slate-700 dark:disabled:bg-slate-900 dark:disabled:text-slate-500"
               >
                 Quitar Actitudinal
               </button>
@@ -1442,7 +1454,7 @@ export function PdfDropzoneParser({
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -1450,13 +1462,13 @@ export function PdfDropzoneParser({
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Buscar por número, curso, enunciado u origen..."
-              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900"
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
           </div>
           <select
             value={filterBlockId}
             onChange={(event) => setFilterBlockId(event.target.value)}
-            className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
+            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           >
             <option value="ALL">Todos los bloques ({questions.length})</option>
             {bloques.map((bloque) => (
