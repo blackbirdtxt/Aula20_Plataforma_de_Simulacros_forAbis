@@ -9,7 +9,13 @@ export const THEME_STORAGE_KEY = "theme";
 
 type ThemeMode = "light" | "dark";
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
+export function ThemeToggle({
+  className = "",
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const { config } = usePlatformConfig();
   const [theme, setTheme] = useState<ThemeMode>("light");
 
@@ -52,12 +58,12 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       {theme === "dark" ? (
         <>
           <Sun className="h-4 w-4 text-amber-400" />
-          <span className="hidden sm:inline">Modo Claro</span>
+          {!compact ? <span className="hidden sm:inline">Modo Claro</span> : null}
         </>
       ) : (
         <>
           <Moon className="h-4 w-4 text-slate-700" />
-          <span className="hidden sm:inline">Modo Oscuro</span>
+          {!compact ? <span className="hidden sm:inline">Modo Oscuro</span> : null}
         </>
       )}
     </button>

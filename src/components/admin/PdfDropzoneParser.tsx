@@ -31,6 +31,7 @@ import {
   parseAnswerKeyPdf,
   parseExamPdf,
   parseQuestionsFromText,
+  PREUNIVERSITARIO_CURSOS,
   type ParsedQuestionDraft,
 } from "@/lib/pdfParser";
 import {
@@ -1188,24 +1189,27 @@ export function PdfDropzoneParser({
                       ))}
                     </select>
 
-                    <input
-                      type="text"
-                      value={question.alternativas._curso ?? ""}
-                      onChange={(event) => {
-                        const val = event.target.value;
-                        const nextAlts = { ...question.alternativas };
-                        if (val) {
-                          nextAlts._curso = val;
-                        } else {
-                          delete nextAlts._curso;
-                        }
-                        handleUpdateQuestion(question.tempId, {
-                          alternativas: nextAlts,
-                        });
-                      }}
-                      placeholder="Curso (ej. Álgebra)"
-                      className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-800"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        list="preuniversitario-cursos-list"
+                        value={question.alternativas._curso ?? ""}
+                        onChange={(event) => {
+                          const val = event.target.value;
+                          const nextAlts = { ...question.alternativas };
+                          if (val) {
+                            nextAlts._curso = val;
+                          } else {
+                            delete nextAlts._curso;
+                          }
+                          handleUpdateQuestion(question.tempId, {
+                            alternativas: nextAlts,
+                          });
+                        }}
+                        placeholder="Curso (ej. ÁLGEBRA)"
+                        className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800"
+                      />
+                    </div>
 
                     <input
                       type="text"
@@ -1442,6 +1446,12 @@ export function PdfDropzoneParser({
           })}
         </div>
       )}
+
+      <datalist id="preuniversitario-cursos-list">
+        {PREUNIVERSITARIO_CURSOS.map((curso) => (
+          <option key={curso} value={curso} />
+        ))}
+      </datalist>
     </section>
   );
 }

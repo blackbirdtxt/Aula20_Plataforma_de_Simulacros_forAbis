@@ -42,6 +42,87 @@ type PositionedTextItem = {
 
 const CLAVE_KEYS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
 
+export const PREUNIVERSITARIO_CURSOS: string[] = [
+  "ÁLGEBRA",
+  "ARITMÉTICA",
+  "GEOMETRÍA",
+  "TRIGONOMETRÍA",
+  "ESTADÍSTICA",
+  "APTITUD LÓGICO MATEMÁTICO",
+  "RAZONAMIENTO MATEMÁTICO",
+  "COMUNICACIÓN VERBAL Y ESCRITA",
+  "RAZONAMIENTO VERBAL",
+  "COMUNICACIÓN DE VALORES",
+  "CÍVICA",
+  "PSICOLOGÍA",
+  "FILOSOFÍA",
+  "FÍSICA",
+  "QUÍMICA",
+  "BIOLOGÍA",
+  "LENGUAJE Y LITERATURA",
+  "LENGUAJE",
+  "LITERATURA",
+  "GEOGRAFÍA Y ECONOMÍA",
+  "GEOGRAFÍA",
+  "ECONOMÍA",
+  "HISTORIA",
+  "HISTORIA DEL PERÚ",
+  "HISTORIA UNIVERSAL",
+  "ACTITUDINAL",
+  "INGLÉS",
+];
+
+const MACRO_COURSE_TITLES = [
+  "APTITUD ACADÉMICA",
+  "MATEMÁTICA",
+  "MATEMÁTICAS",
+  "CIENCIAS",
+  "LETRAS",
+  "HUMANIDADES",
+  "CONOCIMIENTOS",
+  "HABILIDADES",
+];
+
+function stripDiacritics(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function detectCourseHeader(
+  rawLine: string
+): { type: "macro" | "specific"; name: string } | null {
+  const cleaned = rawLine
+    .replace(/^[\s\-–—=*•·.:()\[\]I|IVX0-9]+(?=[A-ZÁÉÍÓÚÑ])/i, "")
+    .replace(/[\s\-–—=*•·.:()\[\]]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned || cleaned.length > 60) return null;
+
+  // Debe estar mayormente en mayúsculas para considerarse encabezado de curso
+  const letters = cleaned.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, "");
+  if (letters.length < 4) return null;
+  const upperLetters = cleaned.replace(/[^A-ZÁÉÍÓÚÑ]/g, "");
+  if (upperLetters.length / letters.length < 0.8) return null;
+
+  const normalized = stripDiacritics(cleaned).toUpperCase();
+
+  for (const course of PREUNIVERSITARIO_CURSOS) {
+    const normCourse = stripDiacritics(course).toUpperCase();
+    if (normalized === normCourse) {
+      return { type: "specific", name: course };
+    }
+  }
+
+  for (const macro of MACRO_COURSE_TITLES) {
+    const normMacro = stripDiacritics(macro).toUpperCase();
+    if (normalized === normMacro) {
+      return { type: "macro", name: macro };
+    }
+  }
+
+  return null;
+}
+
 function createEmptyAlternativas(): AlternativasPregunta {
   return {
     A: "",
@@ -275,6 +356,8 @@ export function parseQuestionsFromLines(
   let activeAlt: ClaveAlternativa | null = null;
   let inSubList = false;
   let lastSubListNum = 0;
+  let activeCourse: string | null = null;
+  let pendingMacroCourse: string | null = null;
 
   const pushCurrent = () => {
     if (!current) return;
@@ -293,6 +376,27 @@ export function parseQuestionsFromLines(
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
     if (!line) continue;
+
+    if (!questionStartRegex.test(line) && !altStartRegex.test(line)) {
+      const courseHeader = detectCourseHeader(line);
+      if (courseHeader) {
+        if (current && hasAnyAlternative(current)) {
+          pushCurrent();
+          current = null;
+          activeAlt = null;
+          inSubList = false;
+          lastSubListNum = 0;
+        }
+        if (courseHeader.type === "macro") {
+          pendingMacroCourse = courseHeader.name;
+          activeCourse = courseHeader.name;
+        } else {
+          activeCourse = courseHeader.name;
+          pendingMacroCourse = null;
+        }
+        continue;
+      }
+    }
 
     const qMatch = line.match(questionStartRegex);
     if (qMatch) {
@@ -330,6 +434,11 @@ export function parseQuestionsFromLines(
       }
 
       pushCurrent();
+      const detectedCourse = activeCourse ?? pendingMacroCourse;
+      const baseAlts = createEmptyAlternativas();
+      if (detectedCourse) {
+        baseAlts._curso = detectedCourse;
+      }
       current = {
         tempId: generateTempId("q"),
         numero_pregunta: Number.isFinite(parsedNumber)
@@ -338,7 +447,7 @@ export function parseQuestionsFromLines(
         origen_proceso: origenProceso,
         enunciado: qMatch[2].trim(),
         imagen_url: null,
-        alternativas: createEmptyAlternativas(),
+        alternativas: baseAlts,
         clave_correcta: "A",
         bloque_temp_id: defaultBloqueTempId,
       };

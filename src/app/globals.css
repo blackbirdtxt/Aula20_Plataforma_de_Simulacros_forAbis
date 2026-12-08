@@ -132,8 +132,65 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .tutora-anim-exito,
   .tutora-anim-duda,
-  .tutora-anim-advertencia {
+  .tutora-anim-advertencia,
+  .loading-wave-char,
+  .loading-pulse-bar,
+  .animate-fade-in-up {
     animation: none;
     will-change: auto;
   }
+}
+
+@keyframes loadingWaveJump {
+  0%,
+  60%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  30% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes loadingPulseBar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.loading-wave-char {
+  display: inline-block;
+  animation: loadingWaveJump 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.loading-pulse-bar {
+  animation: loadingPulseBar 1.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.35s ease-out both;
+}
+
+.card-hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.card-hover-lift:hover {
+  transform: translateY(-2px);
 }

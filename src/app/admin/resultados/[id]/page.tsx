@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  Activity,
   AlertCircle,
   AlertTriangle,
   ArrowDownUp,
@@ -25,6 +26,11 @@ import {
   Users,
 } from "lucide-react";
 import { StudentDetailModal } from "@/components/admin/StudentDetailModal";
+import {
+  classifyCoursePercentage,
+  getCourseLevelMeta,
+  StudentDiagnosisModal,
+} from "@/components/admin/StudentDiagnosisModal";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import {
@@ -91,6 +97,9 @@ function AdminResultadosContent() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
   const [selectedEntregaId, setSelectedEntregaId] = useState<string | null>(
+    null
+  );
+  const [diagnosisEntregaId, setDiagnosisEntregaId] = useState<string | null>(
     null
   );
 
@@ -313,6 +322,61 @@ function AdminResultadosContent() {
   }, [entregas, preguntas, bloques]);
 
   const isBasico = config.plan === "basico";
+
+  const rendimientoPorCursoSalon = useMemo(() => {
+    if (entregas.length === 0 || preguntas.length === 0) return [];
+    const bloqueNameById = new Map(bloques.map((b) => [b.id, b.nombre]));
+    const courseMap = new Map<
+      string,
+      { preguntasCount: number; aciertos: number; intentos: number }
+    >();
+
+    for (const p of preguntas) {
+      if (isActitudinalQuestion(p.alternativas)) continue;
+      const curso =
+        (typeof p.alternativas?._curso === "string" &&
+          p.alternativas._curso.trim()) ||
+        bloqueNameById.get(p.bloque_id) ||
+        "General";
+
+      const entry = courseMap.get(curso) ?? {
+        preguntasCount: 0,
+        aciertos: 0,
+        intentos: 0,
+      };
+      entry.preguntasCount += 1;
+
+      for (const entrega of entregas) {
+        entry.intentos += 1;
+        const marcada = entrega.respuestas?.[String(p.numero_pregunta)] ?? null;
+        if (marcada !== null && marcada === p.clave_correcta) {
+          entry.aciertos += 1;
+        }
+      }
+
+      courseMap.set(curso, entry);
+    }
+
+    return Array.from(courseMap.entries())
+      .map(([curso, data]) => {
+        const porcentaje =
+          data.intentos > 0
+            ? Math.round((data.aciertos / data.intentos) * 100)
+            : 0;
+        return {
+          curso,
+          preguntasCount: data.preguntasCount,
+          porcentaje,
+          nivel: classifyCoursePercentage(porcentaje),
+        };
+      })
+      .sort((a, b) => b.porcentaje - a.porcentaje || a.curso.localeCompare(b.curso));
+  }, [entregas, preguntas, bloques]);
+
+  const selectedDiagnosisEntrega = useMemo(
+    () => entregas.find((e) => e.id === diagnosisEntregaId) ?? null,
+    [entregas, diagnosisEntregaId]
+  );
 
   const filteredAndSorted = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -658,6 +722,13 @@ function AdminResultadosContent() {
         onClose={() => setSelectedEntregaId(null)}
       />
 
+      <StudentDiagnosisModal
+        entrega={selectedDiagnosisEntrega}
+        preguntas={preguntas}
+        bloques={bloques}
+        onClose={() => setDiagnosisEntregaId(null)}
+      />
+
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -892,6 +963,65 @@ function AdminResultadosContent() {
                 ))}
               </div>
             )}
+          </section>
+        ) : null}
+
+        {/* Rendimiento por Curso del Salón */}
+        {entregas.length > 0 && rendimientoPorCursoSalon.length > 0 ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="h-5 w-5 text-brand" />
+                <h2 className="text-base font-bold text-slate-900">
+                  Rendimiento por Curso del Salón
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+                  Fortaleza (&ge; 70%)
+                </span>
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                  En proceso (45% - 69%)
+                </span>
+                <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-red-800">
+                  Debilidad (&lt; 45%)
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              {rendimientoPorCursoSalon.map((item) => {
+                const meta = getCourseLevelMeta(item.nivel);
+                return (
+                  <div
+                    key={item.curso}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">
+                          {item.curso}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {item.preguntasCount} pregunta(s)
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${meta.badgeClass}`}
+                      >
+                        {meta.label} · {item.porcentaje}%
+                      </span>
+                    </div>
+                    <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${meta.barClass}`}
+                        style={{ width: `${Math.max(item.porcentaje, 3)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </section>
         ) : null}
 
@@ -1224,6 +1354,24 @@ function AdminResultadosContent() {
                           <Eye className="h-4 w-4" />
                           <span>Ver detalle</span>
                         </button>
+                        {isBasico ? (
+                          <span className="inline-flex min-h-[48px] cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 opacity-90">
+                            <Lock className="h-3.5 w-3.5" />
+                            <span>Diagnóstico</span>
+                            <span className="rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px]">
+                              Plan Pro
+                            </span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDiagnosisEntregaId(entrega.id)}
+                            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-3 text-xs font-bold text-brand-soft-text hover:opacity-90"
+                          >
+                            <Activity className="h-4 w-4" />
+                            <span>Ver Diagnóstico</span>
+                          </button>
+                        )}
                         {confirmDeleteEntregaId === entrega.id ? (
                           <div className="flex items-center gap-1.5">
                             <button
@@ -1455,6 +1603,29 @@ function AdminResultadosContent() {
                                 <Eye className="h-4 w-4" />
                                 <span>Inspeccionar</span>
                               </button>
+                              {isBasico ? (
+                                <span
+                                  title="Diagnóstico individual disponible en Plan Pro"
+                                  className="inline-flex min-h-[48px] cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 opacity-90"
+                                >
+                                  <Lock className="h-3.5 w-3.5" />
+                                  <span>Diagnóstico</span>
+                                  <span className="rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px]">
+                                    Plan Pro
+                                  </span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDiagnosisEntregaId(entrega.id)
+                                  }
+                                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-3 text-xs font-bold text-brand-soft-text hover:opacity-90"
+                                >
+                                  <Activity className="h-4 w-4" />
+                                  <span>Ver Diagnóstico</span>
+                                </button>
+                              )}
                               {confirmDeleteEntregaId === entrega.id ? (
                                 <div className="inline-flex items-center gap-1 rounded-xl border border-red-300 bg-red-50 px-2 py-1">
                                   <button

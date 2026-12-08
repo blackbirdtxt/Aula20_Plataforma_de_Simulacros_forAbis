@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { LoadingExperience } from "@/components/shared/LoadingExperience";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
@@ -521,9 +522,7 @@ export default function AdminDashboardPage() {
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm">
-            Cargando simulacros...
-          </div>
+          <LoadingExperience subtitle="Sincronizando simulacros..." />
         ) : simulacros.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
             <p className="text-base font-semibold text-slate-800">
@@ -555,7 +554,7 @@ export default function AdminDashboardPage() {
               return (
                 <article
                   key={simulacro.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                  className="card-hover-lift animate-fade-in-up rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-brand-border hover:shadow-md"
                 >
                   <div className="flex flex-col gap-4">
                     <div className="w-full min-w-0">

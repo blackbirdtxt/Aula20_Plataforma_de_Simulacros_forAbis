@@ -387,6 +387,37 @@ export function exportResultsToExcel(params: {
         }
       }
 
+      if (agg.size === 0) {
+        const blockById = new Map(bloques.map((b) => [b.id, b]));
+        for (const q of sortedQuestions) {
+          const curso = q.alternativas?._curso?.trim();
+          if (!curso) continue;
+          const prev = agg.get(curso) ?? {
+            buenas: 0,
+            malas: 0,
+            puntaje: 0,
+            b1: 0,
+            b2: 0,
+            b3: 0,
+          };
+          const marked = entrega.respuestas?.[String(q.numero_pregunta)] ?? null;
+          const block = blockById.get(q.bloque_id);
+          const favor = Number(block?.puntos_favor ?? 1);
+          const contra = Number(block?.puntos_contra ?? 0);
+          const blanco = Number(block?.puntos_blanco ?? 0);
+          if (marked === null) {
+            prev.puntaje += blanco;
+          } else if (marked === q.clave_correcta) {
+            prev.buenas += 1;
+            prev.puntaje += favor;
+          } else {
+            prev.malas += 1;
+            prev.puntaje -= contra;
+          }
+          agg.set(curso, prev);
+        }
+      }
+
       const multi = isMultiBloque
         ? scoresByEntregaId.get(entrega.id)
         : undefined;
