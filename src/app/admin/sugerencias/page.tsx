@@ -154,7 +154,7 @@ export default function AdminSugerenciasPage() {
 
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface/95 backdrop-blur dark:border-slate-800">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface dark:border-slate-800">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link

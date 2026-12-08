@@ -7,20 +7,21 @@ import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 const LOADING_PHRASE = "Cargando experiencia personalizada...";
 
 /**
- * Hook que garantiza una duración mínima suave (por defecto 1300 ms)
- * para evitar parpadeos bruscos en pantallas de carga.
+ * Hook que garantiza una duración máxima acotada (por defecto 850 ms)
+ * para evitar bloqueos prolongados en pantallas de carga.
  */
-export function useMinimumLoading(isLoading: boolean, minDurationMs = 1300): boolean {
+export function useMinimumLoading(isLoading: boolean, minDurationMs = 850): boolean {
+  const cappedDurationMs = Math.min(minDurationMs, 850);
   const [minElapsed, setMinElapsed] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setMinElapsed(true);
-    }, minDurationMs);
+    }, cappedDurationMs);
     return () => window.clearTimeout(timer);
-  }, [minDurationMs]);
+  }, [cappedDurationMs]);
 
-  return isLoading || !minElapsed;
+  return isLoading && !minElapsed;
 }
 
 export function LoadingExperience({

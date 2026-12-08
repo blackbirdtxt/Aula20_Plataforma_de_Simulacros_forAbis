@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Bookmark,
@@ -54,6 +54,203 @@ function formatClock(totalSeconds: number): string {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
+const ExamCountdownTimer = memo(function ExamCountdownTimer({
+  fechaInicio,
+  duracionMinutos,
+  isExamFinished,
+  onTimeExpired,
+}: {
+  fechaInicio: string;
+  duracionMinutos: number;
+  isExamFinished: boolean;
+  onTimeExpired: () => void;
+}) {
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const autoSubmittedRef = useRef(false);
+
+  useEffect(() => {
+    const endMs =
+      new Date(fechaInicio).getTime() + duracionMinutos * 60_000;
+
+    function tick() {
+      const secs = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+      setRemainingSeconds(secs);
+      if (secs <= 0 && !autoSubmittedRef.current && !isExamFinished) {
+        autoSubmittedRef.current = true;
+        onTimeExpired();
+      }
+    }
+
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [fechaInicio, duracionMinutos, isExamFinished, onTimeExpired]);
+
+  const isUrgentTime = remainingSeconds !== null && remainingSeconds <= 300;
+
+  return (
+    <div
+      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1 font-mono text-sm font-extrabold ${
+        isUrgentTime ? "bg-red-100 text-red-800" : "bg-slate-900 text-white"
+      }`}
+    >
+      <Clock className="h-4 w-4 shrink-0" />
+      <span>
+        {remainingSeconds === null ? "--:--:--" : formatClock(remainingSeconds)}
+      </span>
+    </div>
+  );
+});
+
+const CartillaQuestionRow = memo(function CartillaQuestionRow({
+  numeroPregunta,
+  selected,
+  onSelectAnswer,
+}: {
+  numeroPregunta: number;
+  selected: ClaveAlternativa | null;
+  onSelectAnswer: (numeroPregunta: number, clave: ClaveAlternativa) => void;
+}) {
+  return (
+    <div className="exam-question-card flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
+      <span className="w-9 shrink-0 text-center font-mono text-sm font-bold text-slate-900">
+        {numeroPregunta}
+      </span>
+      <div className="grid flex-1 grid-cols-5 gap-1.5">
+        {ALTERNATIVAS_KEYS.map((clave) => {
+          const isSelected = selected === clave;
+          return (
+            <button
+              key={clave}
+              type="button"
+              onClick={() => onSelectAnswer(numeroPregunta, clave)}
+              aria-label={`Pregunta ${numeroPregunta} alternativa ${clave}`}
+              aria-pressed={isSelected}
+              className={`min-h-[48px] rounded-xl text-sm font-extrabold transition-opacity ${
+                isSelected
+                  ? "bg-brand text-white"
+                  : "border border-slate-300 bg-white text-slate-800 hover:opacity-90"
+              }`}
+            >
+              {clave}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+});
+
+const SingleQuestionCard = memo(function SingleQuestionCard({
+  question,
+  questionIndex,
+  totalQuestions,
+  blockName,
+  currentAnswer,
+  isMarked,
+  onToggleReviewMark,
+  onSelectAnswer,
+}: {
+  question: Pregunta;
+  questionIndex: number;
+  totalQuestions: number;
+  blockName: string;
+  currentAnswer: ClaveAlternativa | null;
+  isMarked: boolean;
+  onToggleReviewMark: (numeroPregunta: number) => void;
+  onSelectAnswer: (numeroPregunta: number, clave: ClaveAlternativa) => void;
+}) {
+  return (
+    <article className="exam-question-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-extrabold text-white">
+              Pregunta {question.numero_pregunta}
+            </span>
+            <span className="text-xs font-semibold text-slate-500">
+              ({questionIndex + 1} de {totalQuestions})
+            </span>
+          </div>
+          <p className="mt-1 text-xs font-semibold text-brand break-words">
+            {blockName}
+            {question.origen_proceso ? ` · ${question.origen_proceso}` : ""}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onToggleReviewMark(question.numero_pregunta)}
+          aria-pressed={isMarked}
+          className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-opacity ${
+            isMarked
+              ? "border-amber-500 bg-amber-400 text-slate-950"
+              : "border-slate-300 bg-white text-slate-700 hover:opacity-90"
+          }`}
+        >
+          <Bookmark className="h-4 w-4" />
+          <span>{isMarked ? "Marcada" : "Revisar"}</span>
+        </button>
+      </div>
+
+      <div className="mt-4 space-y-4">
+        <p className="text-base leading-relaxed font-medium text-slate-900 whitespace-pre-line break-words">
+          {question.enunciado}
+        </p>
+
+        {question.imagen_url ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={question.imagen_url}
+              alt={`Gráfico de la pregunta ${question.numero_pregunta}`}
+              className="mx-auto max-h-64 w-full object-contain"
+            />
+          </div>
+        ) : null}
+
+        <div className="space-y-2.5 pt-1">
+          {ALTERNATIVAS_KEYS.map((clave) => {
+            const isSelected = currentAnswer === clave;
+            const altText = question.alternativas?.[clave] ?? "";
+            return (
+              <button
+                key={clave}
+                type="button"
+                onClick={() => onSelectAnswer(question.numero_pregunta, clave)}
+                aria-pressed={isSelected}
+                className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl border p-3 text-left transition-opacity ${
+                  isSelected
+                    ? "border-brand bg-brand text-white"
+                    : "border-slate-300 bg-white text-slate-900 hover:opacity-90"
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${
+                    isSelected
+                      ? "bg-white text-brand-soft-text"
+                      : "bg-slate-100 text-slate-900"
+                  }`}
+                >
+                  {clave}
+                </span>
+                <span className="min-w-0 flex-1 text-sm leading-snug font-medium break-words">
+                  {altText || `Alternativa ${clave}`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-center text-[11px] text-slate-500 break-words">
+          Toca una alternativa marcada nuevamente si deseas dejar la pregunta en
+          blanco.
+        </p>
+      </div>
+    </article>
+  );
+});
+
 export function ExamWorkspace({
   simulacro,
   bloques,
@@ -72,21 +269,21 @@ export function ExamWorkspace({
   const [showQuestionMap, setShowQuestionMap] = useState(false);
   const [showBlankModal, setShowBlankModal] = useState(false);
 
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [autoRetryActive, setAutoRetryActive] = useState(false);
   const [isExamFinished, setIsExamFinished] = useState(false);
 
   const respuestasRef = useRef<RespuestasAlumno>({});
+  const markedNumbersRef = useRef<number[]>([]);
   const reiniciosRef = useRef(0);
-  const autoSubmittedRef = useRef(false);
   const submittingRef = useRef(false);
 
   useEffect(() => {
     respuestasRef.current = respuestas;
+    markedNumbersRef.current = markedNumbers;
     reiniciosRef.current = reiniciosAntitrampa;
-  }, [respuestas, reiniciosAntitrampa]);
+  }, [respuestas, markedNumbers, reiniciosAntitrampa]);
 
   const sortedBlocks = useMemo(
     () => [...bloques].sort((a, b) => a.orden - b.orden),
@@ -191,31 +388,10 @@ export function ExamWorkspace({
     setAutoRetryActive(!result.fatal);
   }, [isExamFinished, onSubmitExam, storageKey]);
 
-  // Cronómetro global con auto-envío forzado al vencer la ventana
-  useEffect(() => {
-    const endMs =
-      new Date(simulacro.fecha_inicio).getTime() +
-      simulacro.duracion_minutos * 60_000;
-
-    function tick() {
-      const secs = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
-      setRemainingSeconds(secs);
-      if (secs <= 0 && !autoSubmittedRef.current && !isExamFinished) {
-        autoSubmittedRef.current = true;
-        setShowBlankModal(false);
-        void attemptSubmit();
-      }
-    }
-
-    tick();
-    const interval = window.setInterval(tick, 1000);
-    return () => window.clearInterval(interval);
-  }, [
-    simulacro.fecha_inicio,
-    simulacro.duracion_minutos,
-    isExamFinished,
-    attemptSubmit,
-  ]);
+  const handleTimeExpired = useCallback(() => {
+    setShowBlankModal(false);
+    void attemptSubmit();
+  }, [attemptSubmit]);
 
   // Reintento automático cada 3 segundos si falló el envío por red
   useEffect(() => {
@@ -249,37 +425,47 @@ export function ExamWorkspace({
     });
   }, [persistToSessionStorage]);
 
-  function handleSelectAnswer(numeroPregunta: number, clave: ClaveAlternativa) {
-    const key = String(numeroPregunta);
-    const current = respuestas[key];
-    const nextValue: ClaveAlternativa | null = current === clave ? null : clave;
-    const nextRespuestas: RespuestasAlumno = {
-      ...respuestas,
-      [key]: nextValue,
-    };
+  const handleSelectAnswer = useCallback(
+    (numeroPregunta: number, clave: ClaveAlternativa) => {
+      const key = String(numeroPregunta);
+      setRespuestas((prev) => {
+        const current = prev[key];
+        const nextValue: ClaveAlternativa | null =
+          current === clave ? null : clave;
+        const nextRespuestas: RespuestasAlumno = {
+          ...prev,
+          [key]: nextValue,
+        };
+        respuestasRef.current = nextRespuestas;
+        persistToSessionStorage({
+          respuestas: nextRespuestas,
+          markedNumbers: markedNumbersRef.current,
+          reiniciosAntitrampa: reiniciosRef.current,
+        });
+        return nextRespuestas;
+      });
+    },
+    [persistToSessionStorage]
+  );
 
-    setRespuestas(nextRespuestas);
-    respuestasRef.current = nextRespuestas;
-    persistToSessionStorage({
-      respuestas: nextRespuestas,
-      markedNumbers,
-      reiniciosAntitrampa,
-    });
-  }
-
-  function handleToggleReviewMark(numeroPregunta: number) {
-    const exists = markedSet.has(numeroPregunta);
-    const nextMarked = exists
-      ? markedNumbers.filter((n) => n !== numeroPregunta)
-      : [...markedNumbers, numeroPregunta];
-
-    setMarkedNumbers(nextMarked);
-    persistToSessionStorage({
-      respuestas,
-      markedNumbers: nextMarked,
-      reiniciosAntitrampa,
-    });
-  }
+  const handleToggleReviewMark = useCallback(
+    (numeroPregunta: number) => {
+      setMarkedNumbers((prev) => {
+        const exists = prev.includes(numeroPregunta);
+        const nextMarked = exists
+          ? prev.filter((n) => n !== numeroPregunta)
+          : [...prev, numeroPregunta];
+        markedNumbersRef.current = nextMarked;
+        persistToSessionStorage({
+          respuestas: respuestasRef.current,
+          markedNumbers: nextMarked,
+          reiniciosAntitrampa: reiniciosRef.current,
+        });
+        return nextMarked;
+      });
+    },
+    [persistToSessionStorage]
+  );
 
   function handleJumpToBlock(bloqueId: string) {
     const targetIdx = preguntas.findIndex((q) => q.bloque_id === bloqueId);
@@ -320,7 +506,6 @@ export function ExamWorkspace({
   const currentAnswer =
     respuestas[String(currentQuestion.numero_pregunta)] ?? null;
   const isCurrentMarked = markedSet.has(currentQuestion.numero_pregunta);
-  const isUrgentTime = remainingSeconds !== null && remainingSeconds <= 300;
   const currentBlockName =
     sortedBlocks.find((b) => b.id === currentQuestion.bloque_id)?.nombre ??
     "Bloque";
@@ -341,30 +526,24 @@ export function ExamWorkspace({
       />
 
       {/* Barra Superior Fija (z-20) */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 shadow-xs backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div
-            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1 font-mono text-sm font-extrabold ${
-              isUrgentTime
-                ? "bg-red-100 text-red-800"
-                : "bg-slate-900 text-white"
-            }`}
-          >
-            <Clock className="h-4 w-4 shrink-0" />
-            <span>
-              {remainingSeconds === null ? "--:--:--" : formatClock(remainingSeconds)}
-            </span>
-          </div>
+          <ExamCountdownTimer
+            fechaInicio={simulacro.fecha_inicio}
+            duracionMinutos={simulacro.duracion_minutos}
+            isExamFinished={isExamFinished}
+            onTimeExpired={handleTimeExpired}
+          />
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setModoCartillaRapida((prev) => !prev)}
               aria-pressed={modoCartillaRapida}
-              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-opacity ${
                 modoCartillaRapida
                   ? "border-brand bg-brand text-white"
-                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                  : "border-slate-300 bg-white text-slate-800 hover:opacity-90"
               }`}
             >
               <Grid2X2 className="h-4 w-4" />
@@ -375,10 +554,10 @@ export function ExamWorkspace({
               type="button"
               onClick={() => setShowQuestionMap((prev) => !prev)}
               aria-expanded={showQuestionMap}
-              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-opacity ${
                 showQuestionMap
                   ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                  : "border-slate-300 bg-white text-slate-800 hover:opacity-90"
               }`}
             >
               <LayoutGrid className="h-4 w-4" />
@@ -530,143 +709,30 @@ export function ExamWorkspace({
             </div>
 
             <div className="space-y-2.5">
-              {questionsInActiveBlock.map((question) => {
-                const selected =
-                  respuestas[String(question.numero_pregunta)] ?? null;
-                return (
-                  <div
-                    key={question.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2"
-                  >
-                    <span className="w-9 shrink-0 text-center font-mono text-sm font-bold text-slate-900">
-                      {question.numero_pregunta}
-                    </span>
-                    <div className="grid flex-1 grid-cols-5 gap-1.5">
-                      {ALTERNATIVAS_KEYS.map((clave) => {
-                        const isSelected = selected === clave;
-                        return (
-                          <button
-                            key={clave}
-                            type="button"
-                            onClick={() =>
-                              handleSelectAnswer(question.numero_pregunta, clave)
-                            }
-                            aria-label={`Pregunta ${question.numero_pregunta} alternativa ${clave}`}
-                            aria-pressed={isSelected}
-                            className={`min-h-[48px] rounded-xl text-sm font-extrabold transition-colors ${
-                              isSelected
-                                ? "bg-brand text-white shadow-xs"
-                                : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-                            }`}
-                          >
-                            {clave}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+              {questionsInActiveBlock.map((question) => (
+                <CartillaQuestionRow
+                  key={question.id}
+                  numeroPregunta={question.numero_pregunta}
+                  selected={
+                    respuestas[String(question.numero_pregunta)] ?? null
+                  }
+                  onSelectAnswer={handleSelectAnswer}
+                />
+              ))}
             </div>
           </section>
         ) : (
           /* Renderizado Single-Card (solo 1 pregunta en el DOM) */
-          <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-extrabold text-white">
-                    Pregunta {currentQuestion.numero_pregunta}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">
-                    ({preguntaActualIndex + 1} de {preguntas.length})
-                  </span>
-                </div>
-                <p className="mt-1 text-xs font-semibold text-brand break-words">
-                  {currentBlockName}
-                  {currentQuestion.origen_proceso
-                    ? ` · ${currentQuestion.origen_proceso}`
-                    : ""}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleToggleReviewMark(currentQuestion.numero_pregunta)
-                }
-                aria-pressed={isCurrentMarked}
-                className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
-                  isCurrentMarked
-                    ? "border-amber-500 bg-amber-400 text-slate-950"
-                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                <Bookmark className="h-4 w-4" />
-                <span>{isCurrentMarked ? "Marcada" : "Revisar"}</span>
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-4">
-              <p className="text-base leading-relaxed font-medium text-slate-900 whitespace-pre-line break-words">
-                {currentQuestion.enunciado}
-              </p>
-
-              {currentQuestion.imagen_url ? (
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={currentQuestion.imagen_url}
-                    alt={`Gráfico de la pregunta ${currentQuestion.numero_pregunta}`}
-                    className="mx-auto max-h-64 w-full object-contain"
-                  />
-                </div>
-              ) : null}
-
-              <div className="space-y-2.5 pt-1">
-                {ALTERNATIVAS_KEYS.map((clave) => {
-                  const isSelected = currentAnswer === clave;
-                  const altText = currentQuestion.alternativas?.[clave] ?? "";
-                  return (
-                    <button
-                      key={clave}
-                      type="button"
-                      onClick={() =>
-                        handleSelectAnswer(
-                          currentQuestion.numero_pregunta,
-                          clave
-                        )
-                      }
-                      aria-pressed={isSelected}
-                      className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
-                        isSelected
-                          ? "border-brand bg-brand text-white shadow-xs"
-                          : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
-                      }`}
-                    >
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${
-                          isSelected
-                            ? "bg-white text-brand-soft-text"
-                            : "bg-slate-100 text-slate-900"
-                        }`}
-                      >
-                        {clave}
-                      </span>
-                      <span className="min-w-0 flex-1 text-sm leading-snug font-medium break-words">
-                        {altText || `Alternativa ${clave}`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="text-center text-[11px] text-slate-500 break-words">
-                Toca una alternativa marcada nuevamente si deseas dejar la
-                pregunta en blanco.
-              </p>
-            </div>
-          </article>
+          <SingleQuestionCard
+            question={currentQuestion}
+            questionIndex={preguntaActualIndex}
+            totalQuestions={preguntas.length}
+            blockName={currentBlockName}
+            currentAnswer={currentAnswer}
+            isMarked={isCurrentMarked}
+            onToggleReviewMark={handleToggleReviewMark}
+            onSelectAnswer={handleSelectAnswer}
+          />
         )}
       </main>
 

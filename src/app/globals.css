@@ -130,14 +130,27 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
   .tutora-anim-exito,
   .tutora-anim-duda,
   .tutora-anim-advertencia,
   .loading-wave-char,
   .loading-pulse-bar,
   .animate-fade-in-up {
-    animation: none;
+    animation: none !important;
     will-change: auto;
+  }
+
+  .card-hover-lift:hover {
+    transform: none;
   }
 }
 
@@ -188,9 +201,14 @@ body {
 }
 
 .card-hover-lift {
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
 .card-hover-lift:hover {
   transform: translateY(-2px);
+}
+
+.exam-question-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
 }

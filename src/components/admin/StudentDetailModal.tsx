@@ -50,7 +50,7 @@ export function StudentDetailModal({
       aria-labelledby="student-inspector-title"
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-3 sm:p-6"
     >
-      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {/* Cabecera fija del modal */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
           <div className="min-w-0">

@@ -123,7 +123,7 @@ export function AntiCheatGuard({ active, onResetExam }: AntiCheatGuardProps) {
       aria-live="assertive"
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-red-700 px-6 text-center text-white"
     >
-      <div className="w-full max-w-sm rounded-2xl border-2 border-red-300 bg-red-800/90 p-6 shadow-2xl">
+      <div className="w-full max-w-sm rounded-2xl border-2 border-red-300 bg-red-800/90 p-6 shadow-sm">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white text-red-700">
           <AlertTriangle className="h-9 w-9" />
         </div>

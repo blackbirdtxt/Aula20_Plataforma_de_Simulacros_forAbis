@@ -27,7 +27,7 @@ export function BlankCheckModal({
       aria-labelledby="blank-check-title"
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 px-4 py-6"
     >
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl">
+      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
         <div className="flex justify-center">
           <TutorAvatar estado="duda" size="md" />
         </div>

@@ -26,7 +26,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { LoadingExperience } from "@/components/shared/LoadingExperience";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
@@ -399,7 +398,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface/95 backdrop-blur dark:border-slate-800">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface dark:border-slate-800">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white">
@@ -522,7 +521,13 @@ export default function AdminDashboardPage() {
         ) : null}
 
         {isLoading ? (
-          <LoadingExperience subtitle="Sincronizando simulacros..." />
+          <div className="space-y-3" role="status" aria-live="polite">
+            <p className="text-xs font-semibold text-slate-500">
+              Sincronizando simulacros...
+            </p>
+            <div className="h-28 rounded-2xl border border-slate-200 bg-white p-5" />
+            <div className="h-28 rounded-2xl border border-slate-200 bg-white p-5" />
+          </div>
         ) : simulacros.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
             <p className="text-base font-semibold text-slate-800">
@@ -542,7 +547,7 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {simulacros.map((simulacro) => {
+            {simulacros.map((simulacro, index) => {
               const status = getSimulacroStatus(
                 simulacro.fecha_inicio,
                 simulacro.duracion_minutos,
@@ -554,7 +559,9 @@ export default function AdminDashboardPage() {
               return (
                 <article
                   key={simulacro.id}
-                  className="card-hover-lift animate-fade-in-up rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-brand-border hover:shadow-md"
+                  className={`card-hover-lift rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-brand-border ${
+                    index < 8 ? "animate-fade-in-up" : ""
+                  }`}
                 >
                   <div className="flex flex-col gap-4">
                     <div className="w-full min-w-0">

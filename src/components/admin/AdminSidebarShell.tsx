@@ -30,6 +30,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 
 const SIDEBAR_STORAGE_KEY = "admin_sidebar_collapsed";
+const ADMIN_INTRO_SESSION_KEY = "aula20_admin_intro_seen";
 
 export function AdminSidebarShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -41,10 +42,35 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [showFirstVisitIntro, setShowFirstVisitIntro] = useState(false);
 
-  const showInitialLoading = useMinimumLoading(!authChecked, 1300);
+  const minimumIntroPending = useMinimumLoading(showFirstVisitIntro, 850);
+
+  useEffect(() => {
+    if (isLoginRoute) return;
+    try {
+      const alreadySeen =
+        window.sessionStorage.getItem(ADMIN_INTRO_SESSION_KEY) === "1";
+      if (!alreadySeen) {
+        window.sessionStorage.setItem(ADMIN_INTRO_SESSION_KEY, "1");
+        const startTimer = window.setTimeout(() => {
+          setShowFirstVisitIntro(true);
+        }, 0);
+        const endTimer = window.setTimeout(() => {
+          setShowFirstVisitIntro(false);
+        }, 850);
+        return () => {
+          window.clearTimeout(startTimer);
+          window.clearTimeout(endTimer);
+        };
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [isLoginRoute]);
+
+  const showInitialLoading = showFirstVisitIntro && minimumIntroPending;
 
   useEffect(() => {
     try {
@@ -74,10 +100,8 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
           await ensureTutorConfigRow({ id: user.id, email: user.email });
           await refreshConfig(user.id);
         }
-      } finally {
-        if (!cancelled) {
-          setAuthChecked(true);
-        }
+      } catch {
+        // Ignore auth init errors; middleware/pages handle redirects
       }
     }
     void initAuthAndConfig();
@@ -295,7 +319,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-[100dvh] w-full bg-app-bg text-app-text">
       {/* Sidebar fijo en escritorio */}
       <aside
-        className={`hidden shrink-0 border-r border-slate-200 bg-app-surface transition-all duration-300 lg:sticky lg:top-0 lg:block lg:h-[100dvh] dark:border-slate-800 ${
+        className={`hidden shrink-0 border-r border-slate-200 bg-app-surface transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-[100dvh] dark:border-slate-800 ${
           collapsed ? "w-[76px]" : "w-64"
         }`}
       >
@@ -306,10 +330,10 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-app-surface shadow-2xl dark:border-slate-800">
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-app-surface shadow-sm dark:border-slate-800">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
@@ -326,7 +350,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       {/* Área principal */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Barra superior móvil */}
-        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-app-surface/95 px-4 py-2.5 backdrop-blur lg:hidden dark:border-slate-800">
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-app-surface px-4 py-2.5 lg:hidden dark:border-slate-800">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -341,7 +365,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
           <ThemeToggle className="min-h-[40px] px-2.5" />
         </div>
 
-        <div className="min-w-0 flex-1 animate-fade-in-up">{children}</div>
+        <div className="min-w-0 flex-1">{children}</div>
       </div>
     </div>
   );

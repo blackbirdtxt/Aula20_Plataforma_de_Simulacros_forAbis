@@ -1,10 +1,14 @@
 "use client";
 
 import {
+  memo,
   ChangeEvent,
   ClipboardEvent,
   DragEvent,
+  useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -43,6 +47,328 @@ import { createClient } from "@/lib/supabase/client";
 import type { ClaveAlternativa, PuntajesActitudinales } from "@/types/database";
 
 const CLAVE_OPTIONS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
+
+interface QuestionEditorCardProps {
+  question: ParsedQuestionDraft;
+  index: number;
+  isFirst: boolean;
+  isLast: boolean;
+  bloques: BloqueDraft[];
+  defaultBlockId: string;
+  isUploadingImage: boolean;
+  onUpdateQuestion: (tempId: string, patch: Partial<ParsedQuestionDraft>) => void;
+  onUpdateAlternative: (
+    tempId: string,
+    clave: ClaveAlternativa,
+    value: string
+  ) => void;
+  onToggleActitudinal: (tempId: string, enabled: boolean) => void;
+  onUpdateActitudinalScore: (
+    tempId: string,
+    clave: ClaveAlternativa,
+    score: number
+  ) => void;
+  onMoveQuestion: (tempId: string, direction: -1 | 1) => void;
+  onDeleteQuestion: (tempId: string) => void;
+  onImagePaste: (tempId: string, event: ClipboardEvent<HTMLDivElement>) => void;
+  onImageInputChange: (
+    tempId: string,
+    event: ChangeEvent<HTMLInputElement>
+  ) => void;
+}
+
+const QuestionEditorCard = memo(function QuestionEditorCard({
+  question,
+  index,
+  isFirst,
+  isLast,
+  bloques,
+  defaultBlockId,
+  isUploadingImage,
+  onUpdateQuestion,
+  onUpdateAlternative,
+  onToggleActitudinal,
+  onUpdateActitudinalScore,
+  onMoveQuestion,
+  onDeleteQuestion,
+  onImagePaste,
+  onImageInputChange,
+}: QuestionEditorCardProps) {
+  const selectedBlockValid = bloques.some(
+    (b) => b.tempId === question.bloque_temp_id
+  );
+  const isActitudinal = isActitudinalQuestion(question.alternativas);
+  const actitudinalScores = isActitudinal
+    ? getActitudinalPuntajes(question.alternativas)
+    : null;
+
+  return (
+    <article
+      className={`exam-question-card rounded-xl border border-slate-200 bg-white p-4 shadow-xs ${
+        index < 8 ? "animate-fade-in-up" : ""
+      }`}
+      style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
+    >
+      <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-center">
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-bold text-slate-700">N°</label>
+            <input
+              type="number"
+              min={1}
+              value={question.numero_pregunta}
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10);
+                onUpdateQuestion(question.tempId, {
+                  numero_pregunta: Number.isFinite(parsed) ? parsed : 1,
+                });
+              }}
+              className="min-h-[48px] w-24 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold text-slate-900"
+            />
+          </div>
+
+          <select
+            value={selectedBlockValid ? question.bloque_temp_id : defaultBlockId}
+            onChange={(event) =>
+              onUpdateQuestion(question.tempId, {
+                bloque_temp_id: event.target.value,
+              })
+            }
+            className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-900"
+          >
+            {bloques.map((bloque) => (
+              <option key={bloque.tempId} value={bloque.tempId}>
+                {bloque.nombre || `Bloque ${bloque.orden}`}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              list="preuniversitario-cursos-list"
+              value={question.alternativas._curso ?? ""}
+              onChange={(event) => {
+                const val = event.target.value;
+                const nextAlts = { ...question.alternativas };
+                if (val) {
+                  nextAlts._curso = val;
+                } else {
+                  delete nextAlts._curso;
+                }
+                onUpdateQuestion(question.tempId, {
+                  alternativas: nextAlts,
+                });
+              }}
+              placeholder="Curso (ej. ÁLGEBRA)"
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800"
+            />
+          </div>
+
+          <input
+            type="text"
+            value={question.origen_proceso}
+            onChange={(event) =>
+              onUpdateQuestion(question.tempId, {
+                origen_proceso: event.target.value,
+              })
+            }
+            placeholder="Origen (ej. CEPRE 2025-1)"
+            className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-800"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onToggleActitudinal(question.tempId, !isActitudinal)}
+            className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+              isActitudinal
+                ? "border-amber-500 bg-amber-100 text-amber-950"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Award className="h-4 w-4" />
+            <span>{isActitudinal ? "Actitudinal ✓" : "Actitudinal"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onMoveQuestion(question.tempId, -1)}
+            disabled={isFirst}
+            title="Mover arriba"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+          >
+            <ArrowUp className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onMoveQuestion(question.tempId, 1)}
+            disabled={isLast}
+            title="Mover abajo"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+          >
+            <ArrowDown className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteQuestion(question.tempId)}
+            title="Eliminar pregunta"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700">
+            Enunciado
+          </label>
+          <textarea
+            rows={3}
+            value={question.enunciado}
+            onChange={(event) =>
+              onUpdateQuestion(question.tempId, {
+                enunciado: event.target.value,
+              })
+            }
+            placeholder="Escribe o corrige el enunciado de la pregunta..."
+            className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 break-words focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+          />
+        </div>
+
+        {/* Recorte de imagen */}
+        <div
+          onPaste={(event) => onImagePaste(question.tempId, event)}
+          tabIndex={0}
+          className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 focus:border-brand focus:outline-none"
+        >
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+              Gráfico / Fórmula (Opcional)
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 break-words">
+              Haz clic aquí y pega (Ctrl+V) un recorte o sube un PNG/WebP.
+            </p>
+          </div>
+
+          {question.imagen_url ? (
+            <div className="mt-2 space-y-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={question.imagen_url}
+                alt={`Gráfico pregunta ${question.numero_pregunta}`}
+                className="max-h-32 w-full rounded-lg border border-slate-200 bg-white object-contain"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateQuestion(question.tempId, {
+                    imagen_url: null,
+                  })
+                }
+                className="min-h-[48px] w-full rounded-xl border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
+              >
+                Quitar imagen
+              </button>
+            </div>
+          ) : (
+            <label className="mt-2 flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+              <ImagePlus className="h-4 w-4 text-brand" />
+              <span>{isUploadingImage ? "Subiendo..." : "Subir imagen"}</span>
+              <input
+                type="file"
+                accept="image/webp,image/png,image/jpeg"
+                disabled={isUploadingImage}
+                onChange={(event) => onImageInputChange(question.tempId, event)}
+                className="hidden"
+              />
+            </label>
+          )}
+        </div>
+      </div>
+
+      {/* Alternativas + Clave Correcta o Actitudinal */}
+      {isActitudinal ? (
+        <p className="mt-3 text-xs font-semibold text-amber-900">
+          Modo Actitudinal (UNMSM): cada opción suma su puntaje propio (0 pts en
+          contra).
+        </p>
+      ) : null}
+
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {CLAVE_OPTIONS.map((clave) => {
+          const isCorrect = !isActitudinal && question.clave_correcta === clave;
+          return (
+            <div
+              key={clave}
+              className={`rounded-xl border p-2.5 ${
+                isActitudinal
+                  ? "border-amber-300 bg-amber-50/60"
+                  : isCorrect
+                    ? "border-emerald-500 bg-emerald-50"
+                    : "border-slate-200 bg-slate-50"
+              }`}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  Opción {clave}
+                </span>
+                {isActitudinal && actitudinalScores ? (
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-bold text-amber-900">
+                      Pts
+                    </span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={actitudinalScores[clave]}
+                      onChange={(event) => {
+                        const parsed = Number.parseFloat(event.target.value);
+                        onUpdateActitudinalScore(
+                          question.tempId,
+                          clave,
+                          Number.isFinite(parsed) ? parsed : 0
+                        );
+                      }}
+                      className="min-h-[38px] w-16 rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold text-slate-900"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateQuestion(question.tempId, {
+                        clave_correcta: clave,
+                      })
+                    }
+                    className={`min-h-[48px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                      isCorrect
+                        ? "bg-emerald-700 text-white"
+                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {isCorrect ? "Clave ✓" : "Marcar clave"}
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                value={question.alternativas[clave]}
+                onChange={(event) =>
+                  onUpdateAlternative(question.tempId, clave, event.target.value)
+                }
+                placeholder={`Texto alternativa ${clave}`}
+                className="min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 break-words focus:border-brand focus:outline-none"
+              />
+            </div>
+          );
+        })}
+      </div>
+    </article>
+  );
+});
 
 interface PdfDropzoneParserProps {
   bloques: BloqueDraft[];
@@ -201,6 +527,11 @@ export function PdfDropzoneParser({
   const [uploadingImageFor, setUploadingImageFor] = useState<string | null>(null);
   const [confirmClearQuestions, setConfirmClearQuestions] = useState(false);
   const [confirmClearKeys, setConfirmClearKeys] = useState(false);
+
+  const questionsRef = useRef(questions);
+  useEffect(() => {
+    questionsRef.current = questions;
+  }, [questions]);
 
   const defaultBlockId = bloques[0]?.tempId ?? "";
   const effectiveRangeBlockId =
@@ -419,50 +750,58 @@ export function PdfDropzoneParser({
     }
   }
 
-  function handleUpdateQuestion(
-    tempId: string,
-    patch: Partial<ParsedQuestionDraft>
-  ) {
-    onChangeQuestions(
-      questions.map((question) =>
-        question.tempId === tempId ? { ...question, ...patch } : question
-      )
-    );
-  }
+  const handleUpdateQuestion = useCallback(
+    (tempId: string, patch: Partial<ParsedQuestionDraft>) => {
+      onChangeQuestions(
+        questionsRef.current.map((question) =>
+          question.tempId === tempId ? { ...question, ...patch } : question
+        )
+      );
+    },
+    [onChangeQuestions]
+  );
 
-  function handleUpdateAlternative(
-    tempId: string,
-    clave: ClaveAlternativa,
-    value: string
-  ) {
-    onChangeQuestions(
-      questions.map((question) =>
-        question.tempId === tempId
-          ? {
-              ...question,
-              alternativas: {
-                ...question.alternativas,
-                [clave]: value,
-              },
-            }
-          : question
-      )
-    );
-  }
+  const handleUpdateAlternative = useCallback(
+    (tempId: string, clave: ClaveAlternativa, value: string) => {
+      onChangeQuestions(
+        questionsRef.current.map((question) =>
+          question.tempId === tempId
+            ? {
+                ...question,
+                alternativas: {
+                  ...question.alternativas,
+                  [clave]: value,
+                },
+              }
+            : question
+        )
+      );
+    },
+    [onChangeQuestions]
+  );
 
-  function handleMoveQuestion(tempId: string, direction: -1 | 1) {
-    const index = questions.findIndex((q) => q.tempId === tempId);
-    const targetIndex = index + direction;
-    if (index < 0 || targetIndex < 0 || targetIndex >= questions.length) return;
-    const copy = [...questions];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(targetIndex, 0, moved);
-    onChangeQuestions(copy);
-  }
+  const handleMoveQuestion = useCallback(
+    (tempId: string, direction: -1 | 1) => {
+      const current = questionsRef.current;
+      const index = current.findIndex((q) => q.tempId === tempId);
+      const targetIndex = index + direction;
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) return;
+      const copy = [...current];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(targetIndex, 0, moved);
+      onChangeQuestions(copy);
+    },
+    [onChangeQuestions]
+  );
 
-  function handleDeleteQuestion(tempId: string) {
-    onChangeQuestions(questions.filter((q) => q.tempId !== tempId));
-  }
+  const handleDeleteQuestion = useCallback(
+    (tempId: string) => {
+      onChangeQuestions(
+        questionsRef.current.filter((q) => q.tempId !== tempId)
+      );
+    },
+    [onChangeQuestions]
+  );
 
   function handleRenumberSequential() {
     onChangeQuestions(
@@ -476,54 +815,53 @@ export function PdfDropzoneParser({
     );
   }
 
-  function handleToggleQuestionActitudinal(
-    tempId: string,
-    enabled: boolean
-  ) {
-    onChangeQuestions(
-      questions.map((question) => {
-        if (question.tempId !== tempId) return question;
-        if (enabled) {
+  const handleToggleQuestionActitudinal = useCallback(
+    (tempId: string, enabled: boolean) => {
+      onChangeQuestions(
+        questionsRef.current.map((question) => {
+          if (question.tempId !== tempId) return question;
+          if (enabled) {
+            return {
+              ...question,
+              alternativas: {
+                ...question.alternativas,
+                _actitudinal: true,
+                _puntajes: getActitudinalPuntajes(question.alternativas),
+              },
+            };
+          }
+          const rest = { ...question.alternativas };
+          delete rest._actitudinal;
+          delete rest._puntajes;
+          return { ...question, alternativas: rest };
+        })
+      );
+    },
+    [onChangeQuestions]
+  );
+
+  const handleUpdateActitudinalScore = useCallback(
+    (tempId: string, clave: ClaveAlternativa, score: number) => {
+      onChangeQuestions(
+        questionsRef.current.map((question) => {
+          if (question.tempId !== tempId) return question;
+          const currentWeights = getActitudinalPuntajes(question.alternativas);
           return {
             ...question,
             alternativas: {
               ...question.alternativas,
               _actitudinal: true,
-              _puntajes: getActitudinalPuntajes(question.alternativas),
+              _puntajes: {
+                ...currentWeights,
+                [clave]: score,
+              },
             },
           };
-        }
-        const rest = { ...question.alternativas };
-        delete rest._actitudinal;
-        delete rest._puntajes;
-        return { ...question, alternativas: rest };
-      })
-    );
-  }
-
-  function handleUpdateActitudinalScore(
-    tempId: string,
-    clave: ClaveAlternativa,
-    score: number
-  ) {
-    onChangeQuestions(
-      questions.map((question) => {
-        if (question.tempId !== tempId) return question;
-        const currentWeights = getActitudinalPuntajes(question.alternativas);
-        return {
-          ...question,
-          alternativas: {
-            ...question.alternativas,
-            _actitudinal: true,
-            _puntajes: {
-              ...currentWeights,
-              [clave]: score,
-            },
-          },
-        };
-      })
-    );
-  }
+        })
+      );
+    },
+    [onChangeQuestions]
+  );
 
   function handleApplyActitudinalByRange(enabled: boolean) {
     const start = Number.parseInt(rangeStart, 10);
@@ -633,80 +971,83 @@ export function PdfDropzoneParser({
     );
   }
 
-  async function uploadImageToStorage(tempId: string, file: File) {
-    if (!file.type.startsWith("image/")) {
-      setErrorMessage("Solo se permiten archivos de imagen (WebP, PNG, JPG).");
-      return;
-    }
-
-    setErrorMessage(null);
-    setUploadingImageFor(tempId);
-
-    try {
-      const supabase = createClient();
-      const extension = file.name.split(".").pop()?.toLowerCase() || "png";
-      const filePath = `simulacros/${Date.now()}-${Math.random()
-        .toString(36)
-        .slice(2, 8)}.${extension}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("preguntas-img")
-        .upload(filePath, file, {
-          cacheControl: "3600",
-          upsert: false,
-        });
-
-      if (uploadError) {
-        setErrorMessage(
-          `No se pudo subir la imagen al bucket 'preguntas-img': ${uploadError.message}`
-        );
+  const uploadImageToStorage = useCallback(
+    async (tempId: string, file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setErrorMessage("Solo se permiten archivos de imagen (WebP, PNG, JPG).");
         return;
       }
 
-      const { data: publicUrlData } = supabase.storage
-        .from("preguntas-img")
-        .getPublicUrl(filePath);
+      setErrorMessage(null);
+      setUploadingImageFor(tempId);
 
-      handleUpdateQuestion(tempId, { imagen_url: publicUrlData.publicUrl });
-      setStatusMessage("Imagen adjuntada correctamente a la pregunta.");
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Error subiendo imagen.";
-      setErrorMessage(msg);
-    } finally {
-      setUploadingImageFor(null);
-    }
-  }
+      try {
+        const supabase = createClient();
+        const extension = file.name.split(".").pop()?.toLowerCase() || "png";
+        const filePath = `simulacros/${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}.${extension}`;
 
-  function handleImageInputChange(
-    tempId: string,
-    event: ChangeEvent<HTMLInputElement>
-  ) {
-    const file = event.target.files?.[0];
-    if (file) {
-      void uploadImageToStorage(tempId, file);
-    }
-    event.target.value = "";
-  }
+        const { error: uploadError } = await supabase.storage
+          .from("preguntas-img")
+          .upload(filePath, file, {
+            cacheControl: "3600",
+            upsert: false,
+          });
 
-  function handleImagePaste(
-    tempId: string,
-    event: ClipboardEvent<HTMLDivElement>
-  ) {
-    const items = event.clipboardData?.items;
-    if (!items) return;
-
-    for (const item of Array.from(items)) {
-      if (item.type.startsWith("image/")) {
-        const blob = item.getAsFile();
-        if (blob) {
-          event.preventDefault();
-          void uploadImageToStorage(tempId, blob);
+        if (uploadError) {
+          setErrorMessage(
+            `No se pudo subir la imagen al bucket 'preguntas-img': ${uploadError.message}`
+          );
           return;
         }
+
+        const { data: publicUrlData } = supabase.storage
+          .from("preguntas-img")
+          .getPublicUrl(filePath);
+
+        handleUpdateQuestion(tempId, { imagen_url: publicUrlData.publicUrl });
+        setStatusMessage("Imagen adjuntada correctamente a la pregunta.");
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Error subiendo imagen.";
+        setErrorMessage(msg);
+      } finally {
+        setUploadingImageFor(null);
       }
-    }
-  }
+    },
+    [handleUpdateQuestion]
+  );
+
+  const handleImageInputChange = useCallback(
+    (tempId: string, event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (file) {
+        void uploadImageToStorage(tempId, file);
+      }
+      event.target.value = "";
+    },
+    [uploadImageToStorage]
+  );
+
+  const handleImagePaste = useCallback(
+    (tempId: string, event: ClipboardEvent<HTMLDivElement>) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            event.preventDefault();
+            void uploadImageToStorage(tempId, blob);
+            return;
+          }
+        }
+      }
+    },
+    [uploadImageToStorage]
+  );
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -1136,312 +1477,29 @@ export function PdfDropzoneParser({
         </div>
       ) : (
         <div className="mt-5 space-y-4">
-          {filteredQuestions.map((question) => {
+          {filteredQuestions.map((question, idx) => {
             const globalIndex = questions.findIndex(
               (item) => item.tempId === question.tempId
             );
-            const selectedBlockValid = bloques.some(
-              (b) => b.tempId === question.bloque_temp_id
-            );
-
             return (
-              <article
+              <QuestionEditorCard
                 key={question.tempId}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-              >
-                <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-center">
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-bold text-slate-700">
-                        N°
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={question.numero_pregunta}
-                        onChange={(event) => {
-                          const parsed = Number.parseInt(event.target.value, 10);
-                          handleUpdateQuestion(question.tempId, {
-                            numero_pregunta: Number.isFinite(parsed) ? parsed : 1,
-                          });
-                        }}
-                        className="min-h-[48px] w-24 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold text-slate-900"
-                      />
-                    </div>
-
-                    <select
-                      value={
-                        selectedBlockValid
-                          ? question.bloque_temp_id
-                          : defaultBlockId
-                      }
-                      onChange={(event) =>
-                        handleUpdateQuestion(question.tempId, {
-                          bloque_temp_id: event.target.value,
-                        })
-                      }
-                      className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-900"
-                    >
-                      {bloques.map((bloque) => (
-                        <option key={bloque.tempId} value={bloque.tempId}>
-                          {bloque.nombre || `Bloque ${bloque.orden}`}
-                        </option>
-                      ))}
-                    </select>
-
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        list="preuniversitario-cursos-list"
-                        value={question.alternativas._curso ?? ""}
-                        onChange={(event) => {
-                          const val = event.target.value;
-                          const nextAlts = { ...question.alternativas };
-                          if (val) {
-                            nextAlts._curso = val;
-                          } else {
-                            delete nextAlts._curso;
-                          }
-                          handleUpdateQuestion(question.tempId, {
-                            alternativas: nextAlts,
-                          });
-                        }}
-                        placeholder="Curso (ej. ÁLGEBRA)"
-                        className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800"
-                      />
-                    </div>
-
-                    <input
-                      type="text"
-                      value={question.origen_proceso}
-                      onChange={(event) =>
-                        handleUpdateQuestion(question.tempId, {
-                          origen_proceso: event.target.value,
-                        })
-                      }
-                      placeholder="Origen (ej. CEPRE 2025-1)"
-                      className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-800"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleToggleQuestionActitudinal(
-                          question.tempId,
-                          !isActitudinalQuestion(question.alternativas)
-                        )
-                      }
-                      className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
-                        isActitudinalQuestion(question.alternativas)
-                          ? "border-amber-500 bg-amber-100 text-amber-950"
-                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      <Award className="h-4 w-4" />
-                      <span>
-                        {isActitudinalQuestion(question.alternativas)
-                          ? "Actitudinal ✓"
-                          : "Actitudinal"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleMoveQuestion(question.tempId, -1)}
-                      disabled={globalIndex <= 0}
-                      title="Mover arriba"
-                      className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                    >
-                      <ArrowUp className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleMoveQuestion(question.tempId, 1)}
-                      disabled={globalIndex >= questions.length - 1}
-                      title="Mover abajo"
-                      className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                    >
-                      <ArrowDown className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteQuestion(question.tempId)}
-                      title="Eliminar pregunta"
-                      className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  <div className="lg:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700">
-                      Enunciado
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={question.enunciado}
-                      onChange={(event) =>
-                        handleUpdateQuestion(question.tempId, {
-                          enunciado: event.target.value,
-                        })
-                      }
-                      placeholder="Escribe o corrige el enunciado de la pregunta..."
-                      className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 break-words focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
-                    />
-                  </div>
-
-                  {/* Recorte de imagen */}
-                  <div
-                    onPaste={(event) => handleImagePaste(question.tempId, event)}
-                    tabIndex={0}
-                    className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 focus:border-brand focus:outline-none"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-                        Gráfico / Fórmula (Opcional)
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500 break-words">
-                        Haz clic aquí y pega (Ctrl+V) un recorte o sube un
-                        PNG/WebP.
-                      </p>
-                    </div>
-
-                    {question.imagen_url ? (
-                      <div className="mt-2 space-y-2">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={question.imagen_url}
-                          alt={`Gráfico pregunta ${question.numero_pregunta}`}
-                          className="max-h-32 w-full rounded-lg border border-slate-200 bg-white object-contain"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUpdateQuestion(question.tempId, {
-                              imagen_url: null,
-                            })
-                          }
-                          className="min-h-[48px] w-full rounded-xl border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
-                        >
-                          Quitar imagen
-                        </button>
-                      </div>
-                    ) : (
-                      <label className="mt-2 flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
-                        <ImagePlus className="h-4 w-4 text-brand" />
-                        <span>
-                          {uploadingImageFor === question.tempId
-                            ? "Subiendo..."
-                            : "Subir imagen"}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/webp,image/png,image/jpeg"
-                          disabled={uploadingImageFor === question.tempId}
-                          onChange={(event) =>
-                            handleImageInputChange(question.tempId, event)
-                          }
-                          className="hidden"
-                        />
-                      </label>
-                    )}
-                  </div>
-                </div>
-
-                {/* Alternativas + Clave Correcta o Actitudinal */}
-                {isActitudinalQuestion(question.alternativas) ? (
-                  <p className="mt-3 text-xs font-semibold text-amber-900">
-                    Modo Actitudinal (UNMSM): cada opción suma su puntaje
-                    propio (0 pts en contra).
-                  </p>
-                ) : null}
-
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                  {CLAVE_OPTIONS.map((clave) => {
-                    const isActitudinal = isActitudinalQuestion(
-                      question.alternativas
-                    );
-                    const actitudinalScores = isActitudinal
-                      ? getActitudinalPuntajes(question.alternativas)
-                      : null;
-                    const isCorrect =
-                      !isActitudinal && question.clave_correcta === clave;
-                    return (
-                      <div
-                        key={clave}
-                        className={`rounded-xl border p-2.5 ${
-                          isActitudinal
-                            ? "border-amber-300 bg-amber-50/60"
-                            : isCorrect
-                              ? "border-emerald-500 bg-emerald-50"
-                              : "border-slate-200 bg-slate-50"
-                        }`}
-                      >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-800">
-                            Opción {clave}
-                          </span>
-                          {isActitudinal && actitudinalScores ? (
-                            <div className="flex items-center gap-1">
-                              <span className="text-[11px] font-bold text-amber-900">
-                                Pts
-                              </span>
-                              <input
-                                type="number"
-                                step="any"
-                                value={actitudinalScores[clave]}
-                                onChange={(event) => {
-                                  const parsed = Number.parseFloat(
-                                    event.target.value
-                                  );
-                                  handleUpdateActitudinalScore(
-                                    question.tempId,
-                                    clave,
-                                    Number.isFinite(parsed) ? parsed : 0
-                                  );
-                                }}
-                                className="min-h-[38px] w-16 rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold text-slate-900"
-                              />
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateQuestion(question.tempId, {
-                                  clave_correcta: clave,
-                                })
-                              }
-                              className={`min-h-[48px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                                isCorrect
-                                  ? "bg-emerald-700 text-white"
-                                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                              }`}
-                            >
-                              {isCorrect ? "Clave ✓" : "Marcar clave"}
-                            </button>
-                          )}
-                        </div>
-                        <input
-                          type="text"
-                          value={question.alternativas[clave]}
-                          onChange={(event) =>
-                            handleUpdateAlternative(
-                              question.tempId,
-                              clave,
-                              event.target.value
-                            )
-                          }
-                          placeholder={`Texto alternativa ${clave}`}
-                          className="min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 break-words focus:border-brand focus:outline-none"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </article>
+                question={question}
+                index={idx}
+                isFirst={globalIndex <= 0}
+                isLast={globalIndex >= questions.length - 1}
+                bloques={bloques}
+                defaultBlockId={defaultBlockId}
+                isUploadingImage={uploadingImageFor === question.tempId}
+                onUpdateQuestion={handleUpdateQuestion}
+                onUpdateAlternative={handleUpdateAlternative}
+                onToggleActitudinal={handleToggleQuestionActitudinal}
+                onUpdateActitudinalScore={handleUpdateActitudinalScore}
+                onMoveQuestion={handleMoveQuestion}
+                onDeleteQuestion={handleDeleteQuestion}
+                onImagePaste={handleImagePaste}
+                onImageInputChange={handleImageInputChange}
+              />
             );
           })}
         </div>

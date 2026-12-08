@@ -671,7 +671,7 @@ function AdminResultadosContent() {
           aria-labelledby="clear-all-results-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
             <div className="flex items-start gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
                 <Trash2 className="h-5 w-5" />
@@ -729,7 +729,7 @@ function AdminResultadosContent() {
         onClose={() => setDiagnosisEntregaId(null)}
       />
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link
