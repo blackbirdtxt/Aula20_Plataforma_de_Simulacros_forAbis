@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,20 +10,19 @@ import {
   Check,
   Clock,
   Copy,
-  Crown,
   FileEdit,
   GraduationCap,
+  Layers,
   LogOut,
   Megaphone,
   MessageCircle,
-  MessageSquarePlus,
-  Palette,
   Pencil,
   Plus,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
@@ -32,6 +31,30 @@ import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton
 import { ensureTutorConfigRow } from "@/lib/platformConfig";
 import { createClient } from "@/lib/supabase/client";
 import type { AvisoGlobal, Simulacro } from "@/types/database";
+
+type SimulacroWithStats = Simulacro & {
+  entregas_alumnos?: Array<{ count: number }>;
+};
+
+function getEntregasCount(simulacro: SimulacroWithStats): number {
+  const raw = simulacro.entregas_alumnos?.[0]?.count;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
+}
+
+function getScoringSystemLabel(area: string | null): string {
+  const normalized = (area ?? "").toUpperCase();
+  if (normalized.includes("UNAC") || normalized.includes("MULTI-BLOQUE")) {
+    return "UNAC — Multi-Bloque";
+  }
+  if (
+    normalized.includes("UNMSM") ||
+    normalized.includes("CEPREUNMSM") ||
+    normalized.includes("ÁREA ")
+  ) {
+    return "UNMSM";
+  }
+  return "Libre";
+}
 
 type SimulacroStatus = "PROGRAMADO" | "EN CURSO" | "FINALIZADO";
 
@@ -49,12 +72,12 @@ function getSimulacroStatus(
 
 function getStatusBadgeClass(status: SimulacroStatus): string {
   if (status === "EN CURSO") {
-    return "bg-emerald-100 text-emerald-800 border-emerald-300";
+    return "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800";
   }
   if (status === "PROGRAMADO") {
-    return "bg-amber-100 text-amber-900 border-amber-300";
+    return "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800";
   }
-  return "bg-slate-200 text-slate-700 border-slate-300";
+  return "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
 }
 
 function formatDateTimePeru(isoDate: string): string {
@@ -81,7 +104,7 @@ function toLocalDateTimeInputValue(isoDate: string): string {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const { config, refreshConfig } = usePlatformConfig();
-  const [simulacros, setSimulacros] = useState<Simulacro[]>([]);
+  const [simulacros, setSimulacros] = useState<SimulacroWithStats[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -122,7 +145,7 @@ export default function AdminDashboardPage() {
 
       let query = supabase
         .from("simulacros")
-        .select("*")
+        .select("*, entregas_alumnos(count)")
         .order("fecha_inicio", { ascending: false });
 
       if (user?.id) {
@@ -272,7 +295,11 @@ export default function AdminDashboardPage() {
 
       if (data) {
         setSimulacros((prev) =>
-          prev.map((item) => (item.id === simulacroId ? data : item))
+          prev.map((item) =>
+            item.id === simulacroId
+              ? { ...data, entregas_alumnos: item.entregas_alumnos }
+              : item
+          )
         );
       }
       setEditingId(null);
@@ -339,6 +366,30 @@ export default function AdminDashboardPage() {
     }
   }
 
+  const kpiSummary = useMemo(() => {
+    let activosYProgramados = 0;
+    let enCursoCount = 0;
+    let totalEvaluaciones = 0;
+
+    for (const s of simulacros) {
+      const status = getSimulacroStatus(s.fecha_inicio, s.duracion_minutos, nowMs);
+      if (status === "EN CURSO") {
+        enCursoCount += 1;
+        activosYProgramados += 1;
+      } else if (status === "PROGRAMADO") {
+        activosYProgramados += 1;
+      }
+      totalEvaluaciones += getEntregasCount(s);
+    }
+
+    return {
+      totalSimulacros: simulacros.length,
+      activosYProgramados,
+      enCursoCount,
+      totalEvaluaciones,
+    };
+  }, [simulacros, nowMs]);
+
   if (config.estado_cuenta === "suspendido" && !isSuperadmin) {
     return (
       <div className="min-h-[100dvh] bg-app-bg text-app-text">
@@ -398,85 +449,13 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface dark:border-slate-800">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white">
-              <GraduationCap className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-app-text">
-                  {config.nombre_marca} — Panel de Simulacros
-                </h1>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    config.plan === "pro"
-                      ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
-                      : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
-                  }`}
-                >
-                  <Crown className="h-3 w-3" />
-                  {config.plan === "pro" ? "Plan Pro" : "Plan Básico"}
-                </span>
-              </div>
-              <p className="text-xs text-slate-600">
-                {config.subtitulo_marca} · Administración y actas de resultados
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <ThemeToggle />
-            {isSuperadmin ? (
-              <Link
-                href="/superadmin"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
-              >
-                <Crown className="h-4 w-4" />
-                <span>Superadmin</span>
-              </Link>
-            ) : null}
-            <Link
-              href="/admin/sugerencias"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100"
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-              <span>Reportes y Mejoras</span>
-            </Link>
-            <Link
-              href="/admin/personalizacion"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-3.5 py-2 text-sm font-semibold text-brand-soft-text transition-colors hover:opacity-90"
-            >
-              <Palette className="h-4 w-4" />
-              <span>Colores y Avatar</span>
-            </Link>
-            <Link
-              href="/admin/crear"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Nuevo Simulacro</span>
-            </Link>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
-            >
-              <LogOut className="h-4 w-4" />
-              <span>Salir</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6">
         {avisosActivos.length > 0 ? (
-          <div className="mb-5 space-y-2.5">
+          <div className="mb-6 space-y-2.5">
             {avisosActivos.map((aviso) => (
               <div
                 key={aviso.id}
-                className="flex items-start gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4 text-brand-soft-text shadow-xs"
+                className="flex items-start gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4 text-brand-soft-text"
               >
                 <Megaphone className="mt-0.5 h-5 w-5 shrink-0" />
                 <div className="min-w-0 flex-1">
@@ -489,33 +468,101 @@ export default function AdminDashboardPage() {
             ))}
           </div>
         ) : null}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+
+        {/* Cabecera de Página Unificada */}
+        <header className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              Simulacros Programados y Recientes
-            </h2>
-            <p className="text-sm text-slate-600">
-              Copia el enlace de WhatsApp para tus alumnos o ajusta la hora de
-              inicio en tiempo real.
+            <h1 className="text-2xl font-extrabold tracking-tight text-app-text">
+              Mis Simulacros
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Administra tus exámenes, enlaces de acceso y actas de resultados.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadSimulacros()}
-            disabled={isLoading}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-            <span>Actualizar</span>
-          </button>
-        </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void loadSimulacros()}
+              disabled={isLoading}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+              />
+              <span>Actualizar</span>
+            </button>
+            <Link
+              href="/admin/crear"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white transition-opacity hover:bg-brand-hover"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nuevo Simulacro</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Banda de Métricas Rápidas (KPI Strip) */}
+        <section
+          aria-label="Resumen de actividad"
+          className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3"
+        >
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Simulacros Creados
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                <Layers className="h-4 w-4" />
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+              {kpiSummary.totalSimulacros}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Activos / Programados
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <CalendarClock className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-2.5">
+              <p className="font-mono text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                {kpiSummary.activosYProgramados}
+              </p>
+              {kpiSummary.enCursoCount > 0 ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  {kpiSummary.enCursoCount} en curso
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Evaluaciones Rendidas
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <Users className="h-4 w-4" />
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+              {kpiSummary.totalEvaluaciones}
+            </p>
+          </div>
+        </section>
 
         {errorMessage ? (
           <div
             role="alert"
-            className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
           >
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
             <p className="break-words">{errorMessage}</p>
           </div>
         ) : null}
@@ -525,21 +572,24 @@ export default function AdminDashboardPage() {
             <p className="text-xs font-semibold text-slate-500">
               Sincronizando simulacros...
             </p>
-            <div className="h-28 rounded-2xl border border-slate-200 bg-white p-5" />
-            <div className="h-28 rounded-2xl border border-slate-200 bg-white p-5" />
+            <div className="h-36 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900" />
+            <div className="h-36 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900" />
           </div>
         ) : simulacros.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
-            <p className="text-base font-semibold text-slate-800">
-              Todavía no has creado ningún simulacro.
-            </p>
-            <p className="mt-1 text-sm text-slate-600 break-words">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center shadow-xs dark:border-slate-700 dark:bg-slate-900">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+              <GraduationCap className="h-7 w-7" />
+            </div>
+            <h2 className="mt-4 text-lg font-bold text-slate-900 dark:text-slate-100">
+              Todavía no has creado ningún simulacro
+            </h2>
+            <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600 break-words dark:text-slate-400">
               Crea tu primer simulacro importando PDFs de examen y claves en
-              segundos.
+              segundos para compartirlo con tus alumnos.
             </p>
             <Link
               href="/admin/crear"
-              className="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white hover:bg-brand-hover"
+              className="mt-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white transition-opacity hover:bg-brand-hover"
             >
               <Plus className="h-4 w-4" />
               <span>Crear Primer Simulacro</span>
@@ -555,42 +605,70 @@ export default function AdminDashboardPage() {
               );
               const isEditing = editingId === simulacro.id;
               const isConfirmingDelete = confirmDeleteId === simulacro.id;
+              const entregasCount = getEntregasCount(simulacro);
+              const scoringLabel = getScoringSystemLabel(simulacro.area);
 
               return (
                 <article
                   key={simulacro.id}
-                  className={`card-hover-lift rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-brand-border ${
+                  className={`card-hover-lift rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-brand-border dark:border-slate-800 dark:bg-slate-900 ${
                     index < 8 ? "animate-fade-in-up" : ""
                   }`}
                 >
                   <div className="flex flex-col gap-4">
-                    <div className="w-full min-w-0">
+                    {/* Fila superior: estado, sistema de calificación y contador */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${getStatusBadgeClass(
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${getStatusBadgeClass(
                             status
                           )}`}
                         >
-                          {status}
+                          {status === "EN CURSO" ? (
+                            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                          ) : null}
+                          {status === "EN CURSO"
+                            ? "En curso"
+                            : status === "PROGRAMADO"
+                              ? "Programado"
+                              : "Finalizado"}
                         </span>
-                        {simulacro.area ? (
-                          <span className="inline-flex w-fit items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-text">
+
+                        <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-soft-text">
+                          {scoringLabel}
+                        </span>
+
+                        {simulacro.area &&
+                        simulacro.area.trim() !== scoringLabel ? (
+                          <span className="inline-flex w-fit items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                             {simulacro.area}
                           </span>
                         ) : null}
+
                         {simulacro.restringir_padron ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             Con padrón
                           </span>
                         ) : null}
                       </div>
 
-                      <h3 className="mt-2 text-lg font-bold text-slate-900 break-words">
-                        {simulacro.titulo}
-                      </h3>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-0.5 font-mono text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        <Users className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                        <span>
+                          {entregasCount}{" "}
+                          {entregasCount === 1 ? "alumno" : "alumnos"}
+                        </span>
+                      </span>
+                    </div>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-slate-600">
+                    {/* Bloque central: título y metadatos */}
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold tracking-tight text-slate-900 break-words dark:text-slate-100">
+                        {simulacro.titulo}
+                      </h2>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-slate-600 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1.5">
                           <CalendarClock className="h-4 w-4 text-slate-400" />
                           <span>
@@ -601,116 +679,122 @@ export default function AdminDashboardPage() {
                           <Clock className="h-4 w-4 text-slate-400" />
                           <span>{simulacro.duracion_minutos} min</span>
                         </span>
-                        <span className="font-mono text-xs text-slate-500 break-all">
+                        <span className="font-mono text-xs text-slate-500 break-all dark:text-slate-400">
                           /simulacro/{simulacro.slug}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyLink(simulacro)}
-                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-                      >
-                        {copiedId === simulacro.id ? (
-                          <>
-                            <Check className="h-4 w-4 text-emerald-700" />
-                            <span className="text-emerald-800">
-                              Enlace copiado
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-4 w-4" />
-                            <span>Copiar enlace</span>
-                          </>
-                        )}
-                      </button>
+                    {/* Barra inferior de acciones dividida lógicamente */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/admin/resultados/${simulacro.id}`}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 dark:bg-slate-100 dark:text-slate-900"
+                        >
+                          <BarChart3 className="h-4 w-4" />
+                          <span>Resultados</span>
+                        </Link>
 
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyWhatsappInvite(simulacro)}
-                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
-                      >
-                        {copiedInviteId === simulacro.id ? (
-                          <>
-                            <Check className="h-4 w-4 text-emerald-700" />
-                            <span>Invitación copiada</span>
-                          </>
-                        ) : (
-                          <>
-                            <MessageCircle className="h-4 w-4 text-emerald-700" />
-                            <span>Copiar invitación WhatsApp</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          isEditing
-                            ? setEditingId(null)
-                            : startQuickEdit(simulacro)
-                        }
-                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-                      >
-                        <Pencil className="h-4 w-4" />
-                        <span>Editar horario</span>
-                      </button>
-
-                      <Link
-                        href={`/admin/editar/${simulacro.id}`}
-                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 text-sm font-semibold text-brand-soft-text hover:opacity-90"
-                      >
-                        <FileEdit className="h-4 w-4" />
-                        <span>Editar examen</span>
-                      </Link>
-
-                      <Link
-                        href={`/admin/resultados/${simulacro.id}`}
-                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
-                      >
-                        <BarChart3 className="h-4 w-4" />
-                        <span>Resultados</span>
-                      </Link>
-
-                      {isConfirmingDelete ? (
-                        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1">
-                          <span className="text-xs font-bold text-red-900">
-                            ¿Eliminar simulacro y resultados?
-                          </span>
-                          <button
-                            type="button"
-                            disabled={isDeletingId === simulacro.id}
-                            onClick={() =>
-                              void handleDeleteSimulacro(simulacro.id)
-                            }
-                            className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
-                          >
-                            {isDeletingId === simulacro.id
-                              ? "Eliminando..."
-                              : "Confirmar"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ) : (
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(simulacro.id)}
-                          title="Eliminar simulacro"
-                          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 text-sm font-semibold text-red-700 hover:bg-red-50"
+                          onClick={() => void handleCopyWhatsappInvite(simulacro)}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-sm font-semibold text-emerald-900 transition-opacity hover:opacity-90 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
                         >
-                          <Trash2 className="h-4 w-4" />
-                          <span>Eliminar</span>
+                          {copiedInviteId === simulacro.id ? (
+                            <>
+                              <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
+                              <span>Invitación copiada</span>
+                            </>
+                          ) : (
+                            <>
+                              <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
+                              <span>Invitación WhatsApp</span>
+                            </>
+                          )}
                         </button>
-                      )}
+
+                        <Link
+                          href={`/admin/editar/${simulacro.id}`}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-3.5 text-sm font-semibold text-brand-soft-text transition-opacity hover:opacity-90"
+                        >
+                          <FileEdit className="h-4 w-4" />
+                          <span>Editar examen</span>
+                        </Link>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            isEditing
+                              ? setEditingId(null)
+                              : startQuickEdit(simulacro)
+                          }
+                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          <Pencil className="h-4 w-4" />
+                          <span>Horario</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyLink(simulacro)}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          {copiedId === simulacro.id ? (
+                            <>
+                              <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                              <span className="text-emerald-800 dark:text-emerald-300">
+                                Copiado
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-4 w-4" />
+                              <span>Copiar enlace</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center">
+                        {isConfirmingDelete ? (
+                          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1 dark:border-red-800 dark:bg-red-950/40">
+                            <span className="text-xs font-bold text-red-900 dark:text-red-200">
+                              ¿Eliminar simulacro?
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isDeletingId === simulacro.id}
+                              onClick={() =>
+                                void handleDeleteSimulacro(simulacro.id)
+                              }
+                              className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                            >
+                              {isDeletingId === simulacro.id
+                                ? "Eliminando..."
+                                : "Confirmar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              aria-label="Cancelar eliminación"
+                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(simulacro.id)}
+                            title="Eliminar simulacro"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 text-sm font-semibold text-red-700 transition-opacity hover:opacity-85 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            <span>Eliminar</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -721,7 +805,7 @@ export default function AdminDashboardPage() {
                       </p>
                       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
                         <div>
-                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                             Fecha y hora de inicio
                           </label>
                           <input
@@ -730,11 +814,11 @@ export default function AdminDashboardPage() {
                             onChange={(event) =>
                               setEditFechaInicio(event.target.value)
                             }
-                            className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
+                            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                             Duración (minutos)
                           </label>
                           <input
@@ -744,7 +828,7 @@ export default function AdminDashboardPage() {
                             onChange={(event) =>
                               setEditDuracion(event.target.value)
                             }
-                            className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
+                            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                           />
                         </div>
                         <div className="flex gap-2">
@@ -754,14 +838,14 @@ export default function AdminDashboardPage() {
                             onClick={() =>
                               void handleSaveQuickEdit(simulacro.id)
                             }
-                            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
                           >
                             {isSavingEdit ? "Guardando..." : "Guardar"}
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingId(null)}
-                            className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
                             Cancelar
                           </button>
@@ -775,7 +859,6 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </main>
-      <WhatsappSupportButton floating />
     </div>
   );
 }

@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
-import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
 import { createClient } from "@/lib/supabase/client";
 import type {
   CategoriaFeedback,
@@ -165,7 +164,7 @@ export default function AdminSugerenciasPage() {
               <span>Volver</span>
             </Link>
             <div>
-              <h1 className="text-lg font-bold text-app-text">
+              <h1 className="text-lg font-bold tracking-tight text-app-text">
                 Reportes y Mejoras
               </h1>
               <p className="text-xs text-slate-600">
@@ -347,8 +346,6 @@ export default function AdminSugerenciasPage() {
           )}
         </section>
       </main>
-
-      <WhatsappSupportButton floating />
     </div>
   );
 }

@@ -174,12 +174,12 @@ export function StudentDiagnosisModal({
               <Sparkles className="h-5 w-5 text-brand" />
               <h2
                 id="diagnosis-modal-title"
-                className="text-lg font-extrabold text-slate-900"
+                className="text-lg font-extrabold text-slate-900 dark:text-slate-100"
               >
                 Diagnóstico Académico Individual
               </h2>
             </div>
-            <p className="mt-0.5 text-sm font-semibold text-slate-600">
+            <p className="mt-0.5 text-sm font-semibold text-slate-600 dark:text-slate-400">
               {entrega.nombre_completo} · DNI/Cód:{" "}
               <span className="font-mono">{entrega.dni_codigo}</span>
             </p>
@@ -188,7 +188,7 @@ export function StudentDiagnosisModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar diagnóstico"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -246,11 +246,11 @@ export function StudentDiagnosisModal({
 
           {/* Desglose por curso */}
           <div className="space-y-3">
-            <h3 className="text-sm font-bold text-slate-900">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               Porcentaje de Acierto por Curso
             </h3>
             {stats.length === 0 ? (
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
                 <AlertTriangle className="h-4 w-4 text-amber-600" />
                 <span>No se encontraron preguntas clasificadas por curso.</span>
               </div>
@@ -260,14 +260,14 @@ export function StudentDiagnosisModal({
                 return (
                   <div
                     key={item.curso}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50"
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/60"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {item.curso}
                       </span>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-slate-600">
+                        <span className="text-xs text-slate-600 dark:text-slate-400">
                           {item.buenas}/{item.total} buenas · {item.malas} malas
                         </span>
                         <span
@@ -279,7 +279,7 @@ export function StudentDiagnosisModal({
                     </div>
                     <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                       <div
-                        className={`h-full rounded-full transition-all duration-700 ${meta.barClass}`}
+                        className={`h-full rounded-full ${meta.barClass}`}
                         style={{ width: `${Math.max(item.porcentaje, 3)}%` }}
                       />
                     </div>
@@ -295,7 +295,7 @@ export function StudentDiagnosisModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:opacity-90 dark:bg-slate-100 dark:text-slate-900"
           >
             Cerrar
           </button>

@@ -729,21 +729,21 @@ function AdminResultadosContent() {
         onClose={() => setDiagnosisEntregaId(null)}
       />
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface dark:border-slate-800">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/admin"
-              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Panel</span>
             </Link>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold text-slate-900">
+              <h1 className="truncate text-lg font-bold tracking-tight text-app-text">
                 {simulacro ? simulacro.titulo : "Resultados del Simulacro"}
               </h1>
-              <p className="text-xs text-slate-600 break-words">
+              <p className="text-xs text-slate-600 break-words dark:text-slate-400">
                 Analítica, recálculo retroactivo y actas oficiales Excel / PDF
               </p>
             </div>
@@ -977,13 +977,13 @@ function AdminResultadosContent() {
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
                   Fortaleza (&ge; 70%)
                 </span>
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                   En proceso (45% - 69%)
                 </span>
-                <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-red-800">
+                <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-red-800 dark:bg-red-950/60 dark:text-red-200">
                   Debilidad (&lt; 45%)
                 </span>
               </div>
@@ -995,14 +995,14 @@ function AdminResultadosContent() {
                 return (
                   <div
                     key={item.curso}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40"
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/60"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-slate-900">
+                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                           {item.curso}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
                           {item.preguntasCount} pregunta(s)
                         </p>
                       </div>
@@ -1014,7 +1014,7 @@ function AdminResultadosContent() {
                     </div>
                     <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                       <div
-                        className={`h-full rounded-full transition-all duration-700 ${meta.barClass}`}
+                        className={`h-full rounded-full ${meta.barClass}`}
                         style={{ width: `${Math.max(item.porcentaje, 3)}%` }}
                       />
                     </div>

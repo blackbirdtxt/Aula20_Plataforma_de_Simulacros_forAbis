@@ -207,7 +207,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             </div>
             {!isCollapsedDesktop ? (
               <div className="min-w-0">
-                <p className="truncate text-sm font-extrabold text-app-text">
+                <p className="line-clamp-2 text-sm leading-tight font-extrabold text-app-text break-words">
                   {config.nombre_marca}
                 </p>
                 <span
@@ -229,7 +229,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             onClick={toggleCollapsed}
             title={isCollapsedDesktop ? "Expandir menú" : "Colapsar menú"}
             aria-label={isCollapsedDesktop ? "Expandir menú" : "Colapsar menú"}
-            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 lg:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            className="hidden min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-opacity hover:opacity-80 lg:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             {isCollapsedDesktop ? (
               <ChevronRight className="h-4 w-4" />
@@ -248,15 +248,15 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 title={isCollapsedDesktop ? item.label : undefined}
-                className={`group flex min-h-[44px] items-center rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 ${
+                className={`group flex min-h-[44px] items-center rounded-xl px-3 py-2 text-sm font-semibold transition-opacity ${
                   isCollapsedDesktop ? "justify-center" : "gap-3"
                 } ${
                   item.active
-                    ? "bg-brand text-white shadow-xs"
-                    : "text-slate-700 hover:bg-brand-soft hover:text-brand-soft-text dark:text-slate-300 dark:hover:bg-slate-800"
+                    ? "bg-brand text-white"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 }`}
               >
-                <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-105" />
+                <Icon className="h-5 w-5 shrink-0 transition-transform duration-150 group-hover:scale-105" />
                 {!isCollapsedDesktop ? (
                   <span className="truncate">{item.label}</span>
                 ) : null}
@@ -338,7 +338,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Cerrar menú"
-              className="absolute top-3 right-3 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="absolute top-3 right-3 inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <X className="h-4 w-4" />
             </button>
@@ -355,7 +355,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Abrir menú"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           >
             <Menu className="h-5 w-5" />
           </button>

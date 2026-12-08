@@ -415,12 +415,12 @@ export default function AdminPersonalizacionPage() {
 
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface dark:border-slate-800">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/admin"
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Panel</span>
@@ -429,7 +429,7 @@ export default function AdminPersonalizacionPage() {
               <h1 className="text-lg font-bold tracking-tight text-app-text">
                 Personalización, Marca Blanca y Avatar
               </h1>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 Edita el nombre de tu institución, mensajes del avatar, colores
                 y avatares
               </p>
