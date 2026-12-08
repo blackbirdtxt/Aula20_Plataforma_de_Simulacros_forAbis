@@ -1,5 +1,9 @@
 import { createClient } from "@/lib/supabase/client";
-import type { ConfiguracionPlataforma } from "@/types/database";
+import type {
+  ConfiguracionPlataforma,
+  EstadoCuentaTutor,
+  PlanTutor,
+} from "@/types/database";
 
 export type ThemeColors = {
   color_primario: string;
@@ -24,7 +28,17 @@ export type BrandIdentityConfig = {
   mensaje_exito: string;
 };
 
-export type PlatformConfig = ThemeColors & AvatarUrls & BrandIdentityConfig;
+export type AccountMetaConfig = {
+  plan: PlanTutor;
+  estado_cuenta: EstadoCuentaTutor;
+  fecha_vencimiento: string | null;
+  email_tutor: string | null;
+};
+
+export type PlatformConfig = ThemeColors &
+  AvatarUrls &
+  BrandIdentityConfig &
+  AccountMetaConfig;
 
 export type ThemePreset = {
   id: string;
@@ -35,6 +49,8 @@ export type ThemePreset = {
 
 export const CONFIG_ROW_ID = "default";
 export const PLATFORM_CONFIG_CACHE_KEY = "platform_config_v2";
+export const SUPPORT_WHATSAPP_URL =
+  "https://wa.me/51944802270?text=Hola,%20necesito%20ayuda%20con%20la%20Plataforma%20de%20Simulacros";
 export const AVATAR_BUCKET_NAME = "avatar-tutora";
 export const AVATAR_MAX_BYTES = 1024 * 1024; // 1 MB
 
@@ -72,6 +88,10 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   avatar_advertencia_url: null,
   avatar_duda_url: null,
   avatar_exito_url: null,
+  plan: "pro",
+  estado_cuenta: "activo",
+  fecha_vencimiento: null,
+  email_tutor: null,
 };
 
 export const THEME_PRESETS: ThemePreset[] = [
@@ -216,19 +236,39 @@ export function normalizePlatformConfig(
       typeof raw?.avatar_exito_url === "string" && raw.avatar_exito_url.trim()
         ? raw.avatar_exito_url.trim()
         : null,
+    plan: raw?.plan === "basico" ? "basico" : "pro",
+    estado_cuenta:
+      raw?.estado_cuenta === "suspendido" ? "suspendido" : "activo",
+    fecha_vencimiento:
+      typeof raw?.fecha_vencimiento === "string" && raw.fecha_vencimiento.trim()
+        ? raw.fecha_vencimiento.trim()
+        : null,
+    email_tutor:
+      typeof raw?.email_tutor === "string" && raw.email_tutor.trim()
+        ? raw.email_tutor.trim()
+        : null,
   };
 }
 
 export function applyThemeColorsToDocument(colors: ThemeColors): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
+  const isDark = root.classList.contains("dark");
   root.style.setProperty("--brand-primary", colors.color_primario);
   root.style.setProperty("--brand-primary-hover", colors.color_primario_hover);
-  root.style.setProperty("--brand-soft", colors.color_acento_suave);
-  root.style.setProperty("--brand-soft-text", colors.color_acento_texto);
-  root.style.setProperty("--app-bg", colors.color_fondo);
-  root.style.setProperty("--app-surface", colors.color_superficie);
-  root.style.setProperty("--app-text", colors.color_texto);
+  if (isDark) {
+    root.style.removeProperty("--brand-soft");
+    root.style.removeProperty("--brand-soft-text");
+    root.style.removeProperty("--app-bg");
+    root.style.removeProperty("--app-surface");
+    root.style.removeProperty("--app-text");
+  } else {
+    root.style.setProperty("--brand-soft", colors.color_acento_suave);
+    root.style.setProperty("--brand-soft-text", colors.color_acento_texto);
+    root.style.setProperty("--app-bg", colors.color_fondo);
+    root.style.setProperty("--app-surface", colors.color_superficie);
+    root.style.setProperty("--app-text", colors.color_texto);
+  }
 }
 
 export function readCachedPlatformConfig(): PlatformConfig | null {
@@ -304,6 +344,61 @@ export async function fetchPlatformConfig(tutorId?: string | null): Promise<{
       config: readCachedPlatformConfig() ?? DEFAULT_PLATFORM_CONFIG,
       tableAvailable: false,
     };
+  }
+}
+
+export async function ensureTutorConfigRow(user: {
+  id: string;
+  email?: string | null;
+}): Promise<PlatformConfig | null> {
+  try {
+    const supabase = createClient();
+    const { data: existing, error: selectError } = await supabase
+      .from("configuracion_plataforma")
+      .select("*")
+      .eq("tutor_id", user.id)
+      .maybeSingle();
+
+    if (selectError) return null;
+
+    if (existing) {
+      if (!existing.email_tutor && user.email) {
+        await supabase
+          .from("configuracion_plataforma")
+          .update({ email_tutor: user.email })
+          .eq("id", existing.id);
+      }
+      return normalizePlatformConfig({
+        ...existing,
+        email_tutor: existing.email_tutor ?? user.email ?? null,
+      });
+    }
+
+    const { data: inserted, error: insertError } = await supabase
+      .from("configuracion_plataforma")
+      .upsert(
+        {
+          id: user.id,
+          tutor_id: user.id,
+          email_tutor: user.email ?? null,
+          plan: "basico",
+          estado_cuenta: "activo",
+          nombre_marca: DEFAULT_BRAND_IDENTITY.nombre_marca,
+          subtitulo_marca: DEFAULT_BRAND_IDENTITY.subtitulo_marca,
+          mensaje_advertencia: DEFAULT_BRAND_IDENTITY.mensaje_advertencia,
+          mensaje_exito: DEFAULT_BRAND_IDENTITY.mensaje_exito,
+          ...DEFAULT_THEME_COLORS,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id", ignoreDuplicates: true }
+      )
+      .select("*")
+      .maybeSingle();
+
+    if (insertError || !inserted) return null;
+    return normalizePlatformConfig(inserted);
+  } catch {
+    return null;
   }
 }
 

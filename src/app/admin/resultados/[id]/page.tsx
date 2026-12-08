@@ -9,12 +9,15 @@ import {
   ArrowDownUp,
   ArrowLeft,
   Award,
+  BarChart2,
   Calculator,
   CheckCircle2,
+  Crown,
   Eye,
   FileEdit,
   FileSpreadsheet,
   FileText,
+  Lock,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -23,6 +26,7 @@ import {
 } from "lucide-react";
 import { StudentDetailModal } from "@/components/admin/StudentDetailModal";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import {
   exportResultsToExcel,
   exportResultsToPdf,
@@ -32,6 +36,7 @@ import {
   calculateExamScore,
   calculateUnacPenalty,
   extractUnacScoresFromEntrega,
+  isActitudinalQuestion,
   isUnacMultiBloqueSimulacro,
   type UnacMultiBloqueScores,
 } from "@/lib/scoreCalculator";
@@ -269,6 +274,45 @@ function AdminResultadosContent() {
       alumnosConAlerta,
     };
   }, [entregas]);
+
+  const top5Errores = useMemo(() => {
+    if (entregas.length === 0 || preguntas.length === 0) return [];
+    const bloqueNameById = new Map(bloques.map((b) => [b.id, b.nombre]));
+    const stats = preguntas
+      .filter((p) => !isActitudinalQuestion(p.alternativas))
+      .map((p) => {
+        let errores = 0;
+        for (const entrega of entregas) {
+          const marcada = entrega.respuestas?.[String(p.numero_pregunta)] ?? null;
+          if (marcada !== null && marcada !== p.clave_correcta) {
+            errores += 1;
+          }
+        }
+        const porcentajeError = Math.round((errores / entregas.length) * 100);
+        const curso =
+          (typeof p.alternativas?._curso === "string" &&
+            p.alternativas._curso.trim()) ||
+          bloqueNameById.get(p.bloque_id) ||
+          "General";
+        return {
+          id: p.id,
+          numero_pregunta: p.numero_pregunta,
+          curso,
+          clave_correcta: p.clave_correcta,
+          errores,
+          porcentajeError,
+        };
+      })
+      .filter((item) => item.errores > 0)
+      .sort(
+        (a, b) =>
+          b.errores - a.errores || a.numero_pregunta - b.numero_pregunta
+      )
+      .slice(0, 5);
+    return stats;
+  }, [entregas, preguntas, bloques]);
+
+  const isBasico = config.plan === "basico";
 
   const filteredAndSorted = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -678,24 +722,40 @@ function AdminResultadosContent() {
               <span>Exportar Excel</span>
             </button>
 
-            <button
-              type="button"
-              disabled={!simulacro || entregas.length === 0}
-              onClick={() => {
-                if (!simulacro) return;
-                exportResultsToPdf({
-                  simulacro,
-                  bloques,
-                  preguntas,
-                  entregas,
-                  platformConfig: config,
-                });
-              }}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              <FileText className="h-4 w-4" />
-              <span>Exportar PDF</span>
-            </button>
+            <ThemeToggle />
+
+            {isBasico ? (
+              <span
+                title="Acta PDF oficial disponible en Plan Pro"
+                className="inline-flex min-h-[48px] cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900 opacity-90"
+              >
+                <Lock className="h-4 w-4" />
+                <span>Acta PDF</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">
+                  <Crown className="h-3 w-3" />
+                  Plan Pro
+                </span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={!simulacro || entregas.length === 0}
+                onClick={() => {
+                  if (!simulacro) return;
+                  exportResultsToPdf({
+                    simulacro,
+                    bloques,
+                    preguntas,
+                    entregas,
+                    platformConfig: config,
+                  });
+                }}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <FileText className="h-4 w-4" />
+                <span>Exportar PDF</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -782,6 +842,58 @@ function AdminResultadosContent() {
             </p>
           </div>
         </section>
+
+        {/* Radar de Fallos: Top 5 Preguntas con Más Errores */}
+        {entregas.length > 0 ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BarChart2 className="h-5 w-5 text-red-600" />
+                <h2 className="text-base font-bold text-slate-900">
+                  Top 5 Preguntas con Más Errores
+                </h2>
+              </div>
+              <span className="text-xs font-medium text-slate-500">
+                Prioriza estas preguntas en tu retroalimentación grupal
+              </span>
+            </div>
+
+            {top5Errores.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-600">
+                No se registraron respuestas incorrectas en las preguntas
+                evaluadas.
+              </p>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {top5Errores.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-red-200 bg-red-50/60 p-3.5 dark:border-red-900/50 dark:bg-red-950/20"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-extrabold text-red-800 dark:bg-red-900/60 dark:text-red-200">
+                        #{idx + 1} · Preg. {item.numero_pregunta}
+                      </span>
+                      <span className="font-mono text-sm font-extrabold text-red-700 dark:text-red-300">
+                        {item.porcentajeError}% falló
+                      </span>
+                    </div>
+                    <p className="mt-2 truncate text-xs font-semibold text-slate-800">
+                      {item.curso}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Clave correcta:{" "}
+                      <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                        {item.clave_correcta}
+                      </strong>{" "}
+                      ({item.errores}/{entregas.length} alumnos)
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
 
         {/* Editor rápido de pesos por bloque + recálculo en vivo */}
         {bloques.length > 0 ? (

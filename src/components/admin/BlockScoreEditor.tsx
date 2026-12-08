@@ -4,10 +4,13 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
+  Crown,
+  Lock,
   Plus,
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import {
   calculateUnacPenalty,
   DEFAULT_ACTITUDINAL_PUNTAJES,
@@ -281,6 +284,8 @@ export function BlockScoreEditor({
   onApplyTemplate,
   onSyncActitudinalBlock,
 }: BlockScoreEditorProps) {
+  const { config } = usePlatformConfig();
+  const isBasico = config.plan === "basico";
   function handleUpdate(
     tempId: string,
     patch: Partial<Omit<BloqueDraft, "tempId" | "orden">>
@@ -447,18 +452,32 @@ export function BlockScoreEditor({
         <div className="mt-3 flex flex-wrap gap-2">
           {SIMULACRO_TEMPLATES.map((tpl) => {
             const isActive = selectedTemplateId === tpl.id;
+            const isProTemplate =
+              tpl.id === "unac-multibloque" || tpl.id === "unmsm-ordinario";
+            const isLocked = isBasico && isProTemplate;
             return (
               <button
                 key={tpl.id}
                 type="button"
-                onClick={() => handleSelectTemplate(tpl.id)}
-                className={`min-h-[48px] rounded-xl border px-3.5 py-2 text-left text-xs font-bold transition-colors ${
-                  isActive
-                    ? "border-brand bg-brand text-white shadow-xs"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                disabled={isLocked}
+                onClick={() => {
+                  if (!isLocked) handleSelectTemplate(tpl.id);
+                }}
+                className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl border px-3.5 py-2 text-left text-xs font-bold transition-colors ${
+                  isLocked
+                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500 opacity-80"
+                    : isActive
+                      ? "border-brand bg-brand text-white shadow-xs"
+                      : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
                 }`}
               >
-                {tpl.label}
+                <span>{tpl.label}</span>
+                {isLocked ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                    <Crown className="h-3 w-3" />
+                    Plan Pro
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -668,16 +687,20 @@ export function BlockScoreEditor({
                 </label>
 
                 <label
-                  className={`inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors ${
-                    bloque.es_actitudinal
-                      ? "border-amber-500 bg-amber-50 text-amber-900"
-                      : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                  className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    isBasico
+                      ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500 opacity-80"
+                      : bloque.es_actitudinal
+                        ? "cursor-pointer border-amber-500 bg-amber-50 text-amber-900"
+                        : "cursor-pointer border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
                   }`}
                 >
                   <input
                     type="checkbox"
+                    disabled={isBasico}
                     checked={Boolean(bloque.es_actitudinal)}
                     onChange={(event) => {
+                      if (isBasico) return;
                       const checked = event.target.checked;
                       handleUpdate(bloque.tempId, {
                         es_actitudinal: checked,
@@ -694,6 +717,12 @@ export function BlockScoreEditor({
                     className="h-4 w-4 accent-amber-600"
                   />
                   <span>Actitudinal por alternativa (UNMSM)</span>
+                  {isBasico ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      <Lock className="h-2.5 w-2.5" />
+                      Plan Pro
+                    </span>
+                  ) : null}
                 </label>
 
                 <span className="text-xs font-medium text-slate-500">

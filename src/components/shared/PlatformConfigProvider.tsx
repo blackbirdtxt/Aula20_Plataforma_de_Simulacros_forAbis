@@ -82,6 +82,16 @@ export function PlatformConfigProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const initTimer = window.setTimeout(() => {
+      try {
+        const savedTheme = window.localStorage.getItem("theme");
+        if (savedTheme === "dark") {
+          document.documentElement.classList.add("dark");
+        } else if (savedTheme === "light") {
+          document.documentElement.classList.remove("dark");
+        }
+      } catch {
+        // Ignore storage errors
+      }
       const cached = readCachedPlatformConfig();
       if (cached) {
         setConfig(cached);

@@ -178,6 +178,14 @@ export type EntregaAlumnoInsert = {
 
 export type EntregaAlumnoUpdate = Partial<EntregaAlumnoInsert>;
 
+export type PlanTutor = "basico" | "pro";
+
+export type EstadoCuentaTutor = "activo" | "suspendido";
+
+export type CategoriaFeedback = "Error / Bug" | "Sugerencia" | "Consulta";
+
+export type EstadoFeedback = "Pendiente" | "En revisión" | "Implementado";
+
 export type ConfiguracionPlataforma = {
   id: string;
   nombre_marca: string;
@@ -185,6 +193,10 @@ export type ConfiguracionPlataforma = {
   mensaje_advertencia: string;
   mensaje_exito: string;
   tutor_id: string | null;
+  email_tutor?: string | null;
+  plan: PlanTutor;
+  estado_cuenta: EstadoCuentaTutor;
+  fecha_vencimiento: string | null;
   color_primario: string;
   color_primario_hover: string;
   color_acento_suave: string;
@@ -205,6 +217,10 @@ export type ConfiguracionPlataformaInsert = {
   mensaje_advertencia?: string;
   mensaje_exito?: string;
   tutor_id?: string | null;
+  email_tutor?: string | null;
+  plan?: PlanTutor;
+  estado_cuenta?: EstadoCuentaTutor;
+  fecha_vencimiento?: string | null;
   color_primario?: string;
   color_primario_hover?: string;
   color_acento_suave?: string;
@@ -219,6 +235,50 @@ export type ConfiguracionPlataformaInsert = {
 };
 
 export type ConfiguracionPlataformaUpdate = Partial<ConfiguracionPlataformaInsert>;
+
+export type FeedbackTutor = {
+  id: string;
+  tutor_id: string | null;
+  email_tutor: string | null;
+  nombre_marca: string | null;
+  categoria: CategoriaFeedback;
+  mensaje: string;
+  estado: EstadoFeedback;
+  respuesta_admin: string | null;
+  created_at: string;
+};
+
+export type FeedbackTutorInsert = {
+  id?: string;
+  tutor_id?: string | null;
+  email_tutor?: string | null;
+  nombre_marca?: string | null;
+  categoria: CategoriaFeedback;
+  mensaje: string;
+  estado?: EstadoFeedback;
+  respuesta_admin?: string | null;
+  created_at?: string;
+};
+
+export type FeedbackTutorUpdate = Partial<FeedbackTutorInsert>;
+
+export type AvisoGlobal = {
+  id: string;
+  titulo: string;
+  mensaje: string;
+  activo: boolean;
+  created_at: string;
+};
+
+export type AvisoGlobalInsert = {
+  id?: string;
+  titulo: string;
+  mensaje: string;
+  activo?: boolean;
+  created_at?: string;
+};
+
+export type AvisoGlobalUpdate = Partial<AvisoGlobalInsert>;
 
 export type Database = {
   public: {
@@ -296,6 +356,18 @@ export type Database = {
         Row: ConfiguracionPlataforma;
         Insert: ConfiguracionPlataformaInsert;
         Update: ConfiguracionPlataformaUpdate;
+        Relationships: [];
+      };
+      feedback_tutores: {
+        Row: FeedbackTutor;
+        Insert: FeedbackTutorInsert;
+        Update: FeedbackTutorUpdate;
+        Relationships: [];
+      };
+      avisos_globales: {
+        Row: AvisoGlobal;
+        Insert: AvisoGlobalInsert;
+        Update: AvisoGlobalUpdate;
         Relationships: [];
       };
     };

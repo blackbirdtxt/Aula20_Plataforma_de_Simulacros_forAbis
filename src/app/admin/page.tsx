@@ -10,21 +10,28 @@ import {
   Check,
   Clock,
   Copy,
+  Crown,
   FileEdit,
   GraduationCap,
   LogOut,
+  Megaphone,
   MessageCircle,
+  MessageSquarePlus,
   Palette,
   Pencil,
   Plus,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
+import { ensureTutorConfigRow } from "@/lib/platformConfig";
 import { createClient } from "@/lib/supabase/client";
-import type { Simulacro } from "@/types/database";
+import type { AvisoGlobal, Simulacro } from "@/types/database";
 
 type SimulacroStatus = "PROGRAMADO" | "EN CURSO" | "FINALIZADO";
 
@@ -88,6 +95,14 @@ export default function AdminDashboardPage() {
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
+  const [avisosActivos, setAvisosActivos] = useState<AvisoGlobal[]>([]);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  const superadminEmail =
+    process.env.NEXT_PUBLIC_SUPERADMIN_EMAIL?.trim().toLowerCase() ?? "";
+  const isSuperadmin = Boolean(
+    superadminEmail && userEmail && userEmail.toLowerCase() === superadminEmail
+  );
 
   const loadSimulacros = useCallback(async () => {
     setIsLoading(true);
@@ -98,6 +113,13 @@ export default function AdminDashboardPage() {
         data: { user },
       } = await supabase.auth.getUser();
 
+      setUserEmail(user?.email ?? null);
+
+      if (user?.id) {
+        await ensureTutorConfigRow({ id: user.id, email: user.email });
+        await refreshConfig(user.id);
+      }
+
       let query = supabase
         .from("simulacros")
         .select("*")
@@ -107,7 +129,14 @@ export default function AdminDashboardPage() {
         query = query.or(`tutor_id.eq.${user.id},tutor_id.is.null`);
       }
 
-      const { data, error } = await query;
+      const [{ data, error }, { data: avisosData }] = await Promise.all([
+        query,
+        supabase
+          .from("avisos_globales")
+          .select("*")
+          .eq("activo", true)
+          .order("created_at", { ascending: false }),
+      ]);
 
       if (error) {
         setErrorMessage(`Error cargando simulacros: ${error.message}`);
@@ -115,10 +144,8 @@ export default function AdminDashboardPage() {
       }
 
       setSimulacros(data ?? []);
+      setAvisosActivos(avisosData ?? []);
       setNowMs(Date.now());
-      if (user?.id) {
-        void refreshConfig(user.id);
-      }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Error de conexión con Supabase.";
@@ -312,18 +339,87 @@ export default function AdminDashboardPage() {
     }
   }
 
+  if (config.estado_cuenta === "suspendido" && !isSuperadmin) {
+    return (
+      <div className="min-h-[100dvh] bg-app-bg text-app-text">
+        <header className="border-b border-slate-200 bg-app-surface/95 px-4 py-3 dark:border-slate-800">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+              <span className="text-base font-bold text-app-text">
+                {config.nombre_marca}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Salir</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto flex max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+            <ShieldAlert className="h-8 w-8" />
+          </div>
+          <h1 className="mt-5 text-2xl font-extrabold text-slate-900">
+            Suscripción vencida o cuenta suspendida
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-slate-600">
+            Tu acceso al panel de administración se encuentra temporalmente
+            pausado.{" "}
+            <strong className="text-slate-800">
+              Todos tus simulacros, preguntas y resultados están intactos y
+              seguros.
+            </strong>{" "}
+            Para reactivar tu cuenta o renovar tu plan, escríbenos directamente
+            por WhatsApp.
+          </p>
+          {config.fecha_vencimiento ? (
+            <p className="mt-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+              Fecha de vencimiento registrada: {config.fecha_vencimiento}
+            </p>
+          ) : null}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <WhatsappSupportButton label="Renovar / Soporte Técnico (WhatsApp)" />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-app-surface/95 backdrop-blur dark:border-slate-800">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white">
               <GraduationCap className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-app-text">
-                {config.nombre_marca} — Panel de Simulacros
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-app-text">
+                  {config.nombre_marca} — Panel de Simulacros
+                </h1>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    config.plan === "pro"
+                      ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
+                      : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                  }`}
+                >
+                  <Crown className="h-3 w-3" />
+                  {config.plan === "pro" ? "Plan Pro" : "Plan Básico"}
+                </span>
+              </div>
               <p className="text-xs text-slate-600">
                 {config.subtitulo_marca} · Administración y actas de resultados
               </p>
@@ -331,16 +427,33 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle />
+            {isSuperadmin ? (
+              <Link
+                href="/superadmin"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
+              >
+                <Crown className="h-4 w-4" />
+                <span>Superadmin</span>
+              </Link>
+            ) : null}
+            <Link
+              href="/admin/sugerencias"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              <span>Reportes y Mejoras</span>
+            </Link>
             <Link
               href="/admin/personalizacion"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand-soft-text transition-colors hover:opacity-90"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-3.5 py-2 text-sm font-semibold text-brand-soft-text transition-colors hover:opacity-90"
             >
               <Palette className="h-4 w-4" />
               <span>Colores y Avatar</span>
             </Link>
             <Link
               href="/admin/crear"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
             >
               <Plus className="h-4 w-4" />
               <span>Nuevo Simulacro</span>
@@ -348,7 +461,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
             >
               <LogOut className="h-4 w-4" />
               <span>Salir</span>
@@ -357,7 +470,25 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6">
+        {avisosActivos.length > 0 ? (
+          <div className="mb-5 space-y-2.5">
+            {avisosActivos.map((aviso) => (
+              <div
+                key={aviso.id}
+                className="flex items-start gap-3 rounded-2xl border border-brand-border bg-brand-soft p-4 text-brand-soft-text shadow-xs"
+              >
+                <Megaphone className="mt-0.5 h-5 w-5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold">{aviso.titulo}</p>
+                  <p className="mt-0.5 text-sm opacity-90 break-words">
+                    {aviso.mensaje}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-slate-900">
@@ -426,8 +557,8 @@ export default function AdminDashboardPage() {
                   key={simulacro.id}
                   className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
                 >
-                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="min-w-0 flex-1">
+                  <div className="flex flex-col gap-4">
+                    <div className="w-full min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${getStatusBadgeClass(
@@ -437,7 +568,7 @@ export default function AdminDashboardPage() {
                           {status}
                         </span>
                         {simulacro.area ? (
-                          <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-soft-text">
+                          <span className="inline-flex w-fit items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-text">
                             {simulacro.area}
                           </span>
                         ) : null}
@@ -638,6 +769,7 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </main>
+      <WhatsappSupportButton floating />
     </div>
   );
 }

@@ -7,8 +7,10 @@ import {
   ArrowLeft,
   Building2,
   CheckCircle2,
+  Crown,
   Database,
   ImageUp,
+  Lock,
   Palette,
   RotateCcw,
   Save,
@@ -16,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import {
   TutorAvatar,
   type TutorAvatarEstado,
@@ -111,6 +114,7 @@ const COLOR_FIELDS: ColorFieldMeta[] = [
 export default function AdminPersonalizacionPage() {
   const { config, isTableAvailable, applyConfigLocally, refreshConfig } =
     usePlatformConfig();
+  const isBasico = config.plan === "basico";
 
   const [draftConfig, setDraftConfig] = useState<PlatformConfig>(config);
   const [animatePreview, setAnimatePreview] = useState(true);
@@ -432,17 +436,20 @@ export default function AdminPersonalizacionPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={isSavingColors}
-            onClick={() => void handleSaveColors()}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            <span>
-              {isSavingColors ? "Guardando..." : "Guardar Personalización"}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle />
+            <button
+              type="button"
+              disabled={isSavingColors}
+              onClick={() => void handleSaveColors()}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              <span>
+                {isSavingColors ? "Guardando..." : "Guardar Personalización"}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -610,9 +617,17 @@ export default function AdminPersonalizacionPage() {
                 <Palette className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-app-text">
-                  Gama de Colores de la Plataforma
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-app-text">
+                    Gama de Colores de la Plataforma
+                  </h2>
+                  {isBasico ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                      <Crown className="h-3 w-3" />
+                      Plan Pro
+                    </span>
+                  ) : null}
+                </div>
                 <p className="text-xs text-slate-600">
                   Los cambios se reflejan en tiempo real en vista previa. Los
                   colores de alerta Anti-Trampa y aciertos/errores se mantienen
@@ -621,15 +636,32 @@ export default function AdminPersonalizacionPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleRestoreDefaultColors}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-100"
-            >
-              <RotateCcw className="h-4 w-4" />
-              <span>Restaurar por defecto</span>
-            </button>
+            {isBasico ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                <Lock className="h-3.5 w-3.5" />
+                Disponible en Plan Pro
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRestoreDefaultColors}
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>Restaurar por defecto</span>
+              </button>
+            )}
           </div>
+
+          {isBasico ? (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
+              Tu cuenta está en <strong>Plan Básico</strong>. Puedes editar tu
+              nombre de marca y mensajes arriba; los colores personalizados
+              están reservados para el <strong>Plan Pro</strong>.
+            </div>
+          ) : null}
+
+          <div className={isBasico ? "pointer-events-none opacity-50 select-none" : ""}>
 
           {/* Paletas rápidas */}
           <div className="mt-5">
@@ -773,6 +805,7 @@ export default function AdminPersonalizacionPage() {
               </div>
             </div>
           </div>
+          </div>
         </section>
 
         {/* SECCIÓN 2: AVATAR EDITABLE (3 ESTADOS INDEPENDIENTES) */}
@@ -783,9 +816,17 @@ export default function AdminPersonalizacionPage() {
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-app-text">
-                  Avatar de la Tutora (3 Estados Editables)
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-app-text">
+                    Avatar de la Tutora (3 Estados Editables)
+                  </h2>
+                  {isBasico ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                      <Crown className="h-3 w-3" />
+                      Plan Pro
+                    </span>
+                  ) : null}
+                </div>
                 <p className="text-xs text-slate-600">
                   Sube una imagen independiente por estado (PNG transparente,
                   WebP, SVG o GIF animado · Máximo 1 MB). Todas incluyen
@@ -794,16 +835,32 @@ export default function AdminPersonalizacionPage() {
               </div>
             </div>
 
-            <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-50">
-              <input
-                type="checkbox"
-                checked={animatePreview}
-                onChange={(e) => setAnimatePreview(e.target.checked)}
-                className="h-4 w-4 accent-brand"
-              />
-              <span>Previsualizar animación suave</span>
-            </label>
+            {isBasico ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                <Lock className="h-3.5 w-3.5" />
+                Disponible en Plan Pro
+              </span>
+            ) : (
+              <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={animatePreview}
+                  onChange={(e) => setAnimatePreview(e.target.checked)}
+                  className="h-4 w-4 accent-brand"
+                />
+                <span>Previsualizar animación suave</span>
+              </label>
+            )}
           </div>
+
+          {isBasico ? (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
+              El avatar personalizado de 3 estados está reservado para el{" "}
+              <strong>Plan Pro</strong>.
+            </div>
+          ) : null}
+
+          <div className={isBasico ? "pointer-events-none opacity-50 select-none" : ""}>
 
           <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
             {AVATAR_CARDS.map((card) => {
@@ -890,6 +947,7 @@ export default function AdminPersonalizacionPage() {
                 </article>
               );
             })}
+          </div>
           </div>
         </section>
       </main>

@@ -10,6 +10,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
 import { ExamWorkspace } from "@/components/student/ExamWorkspace";
 import {
@@ -254,8 +255,16 @@ function SimulacroStudentFlow() {
   );
 
   return (
-    <div className="min-h-[100dvh] w-full bg-slate-200/70">
+    <div className="min-h-[100dvh] w-full bg-slate-200/70 dark:bg-slate-950">
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-app-bg text-app-text shadow-sm">
+        {stage !== "exam" ? (
+          <div className="flex items-center justify-between border-b border-slate-200 bg-app-surface/90 px-4 py-2.5 dark:border-slate-800">
+            <span className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">
+              {config.nombre_marca}
+            </span>
+            <ThemeToggle className="min-h-[38px] px-2.5 py-1 text-xs" />
+          </div>
+        ) : null}
         {stage === "loading" ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-border border-t-brand" />

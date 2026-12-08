@@ -13,6 +13,7 @@ import {
   Send,
   WifiOff,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { AntiCheatGuard } from "@/components/student/AntiCheatGuard";
 import { BlankCheckModal } from "@/components/student/BlankCheckModal";
 import type { AuthenticatedStudent } from "@/components/student/StudentLoginForm";
@@ -385,6 +386,8 @@ export function ExamWorkspace({
                 Mapa ({preguntas.length - blancosCount}/{preguntas.length})
               </span>
             </button>
+
+            <ThemeToggle className="min-h-[48px] px-2.5" />
           </div>
         </div>
 
