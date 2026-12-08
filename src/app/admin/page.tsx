@@ -10,8 +10,10 @@ import {
   Check,
   Clock,
   Copy,
+  FileEdit,
   GraduationCap,
   LogOut,
+  MessageCircle,
   Palette,
   Pencil,
   Plus,
@@ -20,6 +22,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { createClient } from "@/lib/supabase/client";
 import type { Simulacro } from "@/types/database";
 
@@ -70,10 +73,12 @@ function toLocalDateTimeInputValue(isoDate: string): string {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const { config, refreshConfig } = usePlatformConfig();
   const [simulacros, setSimulacros] = useState<Simulacro[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -89,10 +94,20 @@ export default function AdminDashboardPage() {
     setErrorMessage(null);
     try {
       const supabase = createClient();
-      const { data, error } = await supabase
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      let query = supabase
         .from("simulacros")
         .select("*")
         .order("fecha_inicio", { ascending: false });
+
+      if (user?.id) {
+        query = query.or(`tutor_id.eq.${user.id},tutor_id.is.null`);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         setErrorMessage(`Error cargando simulacros: ${error.message}`);
@@ -101,6 +116,9 @@ export default function AdminDashboardPage() {
 
       setSimulacros(data ?? []);
       setNowMs(Date.now());
+      if (user?.id) {
+        void refreshConfig(user.id);
+      }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Error de conexión con Supabase.";
@@ -108,7 +126,7 @@ export default function AdminDashboardPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [refreshConfig]);
 
   useEffect(() => {
     const initTimer = window.setTimeout(() => {
@@ -136,6 +154,53 @@ export default function AdminDashboardPage() {
       }, 2200);
     } catch {
       setErrorMessage(`Copia manualmente el enlace: ${directUrl}`);
+    }
+  }
+
+  async function handleCopyWhatsappInvite(simulacro: Simulacro) {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const directUrl = `${origin}/simulacro/${simulacro.slug}`;
+    const startDate = new Date(simulacro.fecha_inicio);
+    const fechaTexto = Number.isNaN(startDate.getTime())
+      ? simulacro.fecha_inicio
+      : new Intl.DateTimeFormat("es-PE", {
+          weekday: "long",
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        }).format(startDate);
+    const horaTexto = Number.isNaN(startDate.getTime())
+      ? ""
+      : new Intl.DateTimeFormat("es-PE", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(startDate);
+
+    const message = [
+      `📝 *${config.nombre_marca} — Invitación a Simulacro*`,
+      ``,
+      `📚 *Examen:* ${simulacro.titulo}`,
+      `📅 *Fecha:* ${fechaTexto}`,
+      horaTexto ? `⏰ *Hora de inicio:* ${horaTexto}` : null,
+      `⏱️ *Duración:* ${simulacro.duracion_minutos} minutos`,
+      ``,
+      `⚠️ *Importante antes de ingresar:*`,
+      `Activa el modo *No Molestar* en tu celular y no salgas de la pestaña durante la evaluación (el sistema anti-trampa reinicia el examen si cambias de app).`,
+      ``,
+      `🔗 *Enlace directo:* ${directUrl}`,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopiedInviteId(simulacro.id);
+      window.setTimeout(() => {
+        setCopiedInviteId((prev) => (prev === simulacro.id ? null : prev));
+      }, 2500);
+    } catch {
+      setErrorMessage(`No se pudo copiar automáticamente. Enlace: ${directUrl}`);
     }
   }
 
@@ -198,6 +263,24 @@ export default function AdminDashboardPage() {
     setErrorMessage(null);
     try {
       const supabase = createClient();
+      // Eliminar registros hijos explícitamente además de ON DELETE CASCADE
+      await supabase
+        .from("entregas_alumnos")
+        .delete()
+        .eq("simulacro_id", simulacroId);
+      await supabase
+        .from("padron_habilitados")
+        .delete()
+        .eq("simulacro_id", simulacroId);
+      await supabase
+        .from("preguntas")
+        .delete()
+        .eq("simulacro_id", simulacroId);
+      await supabase
+        .from("bloques")
+        .delete()
+        .eq("simulacro_id", simulacroId);
+
       const { error } = await supabase
         .from("simulacros")
         .delete()
@@ -239,10 +322,10 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-app-text">
-                Aula 20 — Panel de Simulacros
+                {config.nombre_marca} — Panel de Simulacros
               </h1>
               <p className="text-xs text-slate-600">
-                Administración, programación y actas de resultados
+                {config.subtitulo_marca} · Administración y actas de resultados
               </p>
             </div>
           </div>
@@ -410,6 +493,24 @@ export default function AdminDashboardPage() {
 
                       <button
                         type="button"
+                        onClick={() => void handleCopyWhatsappInvite(simulacro)}
+                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        {copiedInviteId === simulacro.id ? (
+                          <>
+                            <Check className="h-4 w-4 text-emerald-700" />
+                            <span>Invitación copiada</span>
+                          </>
+                        ) : (
+                          <>
+                            <MessageCircle className="h-4 w-4 text-emerald-700" />
+                            <span>Copiar invitación WhatsApp</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() =>
                           isEditing
                             ? setEditingId(null)
@@ -422,6 +523,14 @@ export default function AdminDashboardPage() {
                       </button>
 
                       <Link
+                        href={`/admin/editar/${simulacro.id}`}
+                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 text-sm font-semibold text-brand-soft-text hover:opacity-90"
+                      >
+                        <FileEdit className="h-4 w-4" />
+                        <span>Editar examen</span>
+                      </Link>
+
+                      <Link
                         href={`/admin/resultados/${simulacro.id}`}
                         className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
                       >
@@ -430,14 +539,17 @@ export default function AdminDashboardPage() {
                       </Link>
 
                       {isConfirmingDelete ? (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1">
+                          <span className="text-xs font-bold text-red-900">
+                            ¿Eliminar simulacro y resultados?
+                          </span>
                           <button
                             type="button"
                             disabled={isDeletingId === simulacro.id}
                             onClick={() =>
                               void handleDeleteSimulacro(simulacro.id)
                             }
-                            className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                            className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
                           >
                             {isDeletingId === simulacro.id
                               ? "Eliminando..."
@@ -446,7 +558,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                           >
                             <X className="h-4 w-4" />
                           </button>
@@ -456,9 +568,10 @@ export default function AdminDashboardPage() {
                           type="button"
                           onClick={() => setConfirmDeleteId(simulacro.id)}
                           title="Eliminar simulacro"
-                          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 text-sm font-semibold text-red-700 hover:bg-red-50"
                         >
                           <Trash2 className="h-4 w-4" />
+                          <span>Eliminar</span>
                         </button>
                       )}
                     </div>

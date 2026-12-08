@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   ArrowLeft,
+  Building2,
   CheckCircle2,
   Database,
   ImageUp,
@@ -23,11 +24,13 @@ import {
   AVATAR_BUCKET_NAME,
   buildAvatarFilePath,
   CONFIG_ROW_ID,
+  DEFAULT_BRAND_IDENTITY,
   DEFAULT_THEME_COLORS,
   formatFileSizeKb,
   normalizeHexColor,
   THEME_PRESETS,
   validateAvatarFile,
+  type BrandIdentityConfig,
   type PlatformConfig,
   type ThemeColors,
 } from "@/lib/platformConfig";
@@ -159,8 +162,60 @@ export default function AdminPersonalizacionPage() {
     setErrorMessage(null);
   }
 
+  function handleBrandFieldChange(
+    key: keyof BrandIdentityConfig,
+    value: string
+  ) {
+    setDraftConfig((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  }
+
   function handleRestoreDefaultColors() {
     handleApplyPreset(DEFAULT_THEME_COLORS);
+  }
+
+  async function persistPlatformConfig(nextFull: PlatformConfig) {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const rowId = user?.id ?? CONFIG_ROW_ID;
+
+    const { error } = await supabase
+      .from("configuracion_plataforma")
+      .upsert(
+        {
+          id: rowId,
+          tutor_id: user?.id ?? null,
+          nombre_marca:
+            nextFull.nombre_marca.trim() || DEFAULT_BRAND_IDENTITY.nombre_marca,
+          subtitulo_marca:
+            nextFull.subtitulo_marca.trim() ||
+            DEFAULT_BRAND_IDENTITY.subtitulo_marca,
+          mensaje_advertencia:
+            nextFull.mensaje_advertencia.trim() ||
+            DEFAULT_BRAND_IDENTITY.mensaje_advertencia,
+          mensaje_exito:
+            nextFull.mensaje_exito.trim() ||
+            DEFAULT_BRAND_IDENTITY.mensaje_exito,
+          color_primario: nextFull.color_primario,
+          color_primario_hover: nextFull.color_primario_hover,
+          color_acento_suave: nextFull.color_acento_suave,
+          color_acento_texto: nextFull.color_acento_texto,
+          color_fondo: nextFull.color_fondo,
+          color_superficie: nextFull.color_superficie,
+          color_texto: nextFull.color_texto,
+          avatar_advertencia_url: nextFull.avatar_advertencia_url,
+          avatar_duda_url: nextFull.avatar_duda_url,
+          avatar_exito_url: nextFull.avatar_exito_url,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      );
+
+    return { error, tutorId: user?.id ?? null };
   }
 
   async function handleSaveColors() {
@@ -199,42 +254,41 @@ export default function AdminPersonalizacionPage() {
       ),
     };
 
+    const nextFull: PlatformConfig = {
+      ...draftConfig,
+      ...normalizedColors,
+      nombre_marca:
+        draftConfig.nombre_marca.trim() || DEFAULT_BRAND_IDENTITY.nombre_marca,
+      subtitulo_marca:
+        draftConfig.subtitulo_marca.trim() ||
+        DEFAULT_BRAND_IDENTITY.subtitulo_marca,
+      mensaje_advertencia:
+        draftConfig.mensaje_advertencia.trim() ||
+        DEFAULT_BRAND_IDENTITY.mensaje_advertencia,
+      mensaje_exito:
+        draftConfig.mensaje_exito.trim() ||
+        DEFAULT_BRAND_IDENTITY.mensaje_exito,
+    };
+
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("configuracion_plataforma")
-        .upsert(
-          {
-            id: CONFIG_ROW_ID,
-            ...normalizedColors,
-            avatar_advertencia_url: draftConfig.avatar_advertencia_url,
-            avatar_duda_url: draftConfig.avatar_duda_url,
-            avatar_exito_url: draftConfig.avatar_exito_url,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "id" }
-        );
+      const { error, tutorId } = await persistPlatformConfig(nextFull);
 
       if (error) {
         setErrorMessage(
-          `No se pudo guardar la gama de colores en Supabase: ${error.message}. Verifica haber ejecutado supabase/personalizacion.sql.`
+          `No se pudo guardar la personalización en Supabase: ${error.message}. Verifica haber ejecutado supabase/actualizacion_whitelabel_multitutor.sql.`
         );
         return;
       }
 
-      const nextFull: PlatformConfig = {
-        ...draftConfig,
-        ...normalizedColors,
-      };
       setDraftConfig(nextFull);
       applyConfigLocally(nextFull, true);
-      await refreshConfig();
+      await refreshConfig(tutorId);
       setStatusMessage(
-        "Gama de colores guardada y aplicada para toda la plataforma."
+        "Marca blanca, mensajes y gama de colores guardados y aplicados en toda la plataforma."
       );
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Error guardando colores."
+        err instanceof Error ? err.message : "Error guardando configuración."
       );
     } finally {
       setIsSavingColors(false);
@@ -287,16 +341,7 @@ export default function AdminPersonalizacionPage() {
         [card.column]: publicUrl,
       };
 
-      const { error: dbError } = await supabase
-        .from("configuracion_plataforma")
-        .upsert(
-          {
-            id: CONFIG_ROW_ID,
-            ...nextConfig,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "id" }
-        );
+      const { error: dbError, tutorId } = await persistPlatformConfig(nextConfig);
 
       if (dbError) {
         setErrorMessage(
@@ -311,7 +356,7 @@ export default function AdminPersonalizacionPage() {
         ...prev,
         [card.estado]: formatFileSizeKb(file.size),
       }));
-      await refreshConfig();
+      await refreshConfig(tutorId);
       setStatusMessage(
         `Avatar "${card.titulo}" actualizado (${formatFileSizeKb(file.size)}).`
       );
@@ -335,17 +380,7 @@ export default function AdminPersonalizacionPage() {
         [card.column]: null,
       };
 
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("configuracion_plataforma")
-        .upsert(
-          {
-            id: CONFIG_ROW_ID,
-            ...nextConfig,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "id" }
-        );
+      const { error, tutorId } = await persistPlatformConfig(nextConfig);
 
       if (error) {
         setErrorMessage(
@@ -361,7 +396,7 @@ export default function AdminPersonalizacionPage() {
         delete copy[card.estado];
         return copy;
       });
-      await refreshConfig();
+      await refreshConfig(tutorId);
       setStatusMessage(
         `Avatar "${card.titulo}" restaurado al respaldo SVG/local por defecto.`
       );
@@ -388,10 +423,11 @@ export default function AdminPersonalizacionPage() {
             </Link>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-app-text">
-                Personalización Visual y Avatar
+                Personalización, Marca Blanca y Avatar
               </h1>
               <p className="text-xs text-slate-600">
-                Edita la gama de colores institucional y los 3 estados del avatar
+                Edita el nombre de tu institución, mensajes del avatar, colores
+                y avatares
               </p>
             </div>
           </div>
@@ -404,7 +440,7 @@ export default function AdminPersonalizacionPage() {
           >
             <Save className="h-4 w-4" />
             <span>
-              {isSavingColors ? "Guardando..." : "Guardar Gama de Colores"}
+              {isSavingColors ? "Guardando..." : "Guardar Personalización"}
             </span>
           </button>
         </div>
@@ -426,13 +462,125 @@ export default function AdminPersonalizacionPage() {
                 Puedes probar la vista previa de colores aquí, pero para guardar
                 los cambios y subir imágenes ejecuta el archivo{" "}
                 <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-semibold">
-                  supabase/personalizacion.sql
+                  supabase/actualizacion_whitelabel_multitutor.sql
                 </code>{" "}
                 en el SQL Editor de tu proyecto Supabase.
               </p>
             </div>
           </div>
         ) : null}
+
+        {/* SECCIÓN 0: MARCA BLANCA Y MENSAJES */}
+        <section className="rounded-2xl border border-slate-200 bg-app-surface p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-app-text">
+                  Identidad de Marca y Mensajes del Avatar
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Personaliza el nombre que verán tus alumnos en toda la app y
+                  en las actas PDF/Excel.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setDraftConfig((prev) => ({
+                  ...prev,
+                  ...DEFAULT_BRAND_IDENTITY,
+                }))
+              }
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-100"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Restaurar textos por defecto</span>
+            </button>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="brand-name"
+                className="mb-1.5 block text-xs font-bold text-slate-900"
+              >
+                Nombre de la marca / institución
+              </label>
+              <input
+                id="brand-name"
+                type="text"
+                value={draftConfig.nombre_marca}
+                onChange={(e) =>
+                  handleBrandFieldChange("nombre_marca", e.target.value)
+                }
+                placeholder={DEFAULT_BRAND_IDENTITY.nombre_marca}
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="brand-subtitle"
+                className="mb-1.5 block text-xs font-bold text-slate-900"
+              >
+                Subtítulo de marca
+              </label>
+              <input
+                id="brand-subtitle"
+                type="text"
+                value={draftConfig.subtitulo_marca}
+                onChange={(e) =>
+                  handleBrandFieldChange("subtitulo_marca", e.target.value)
+                }
+                placeholder={DEFAULT_BRAND_IDENTITY.subtitulo_marca}
+                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="brand-msg-warn"
+                className="mb-1.5 block text-xs font-bold text-slate-900"
+              >
+                Mensaje del avatar en Sala de Espera (Advertencia)
+              </label>
+              <textarea
+                id="brand-msg-warn"
+                rows={3}
+                value={draftConfig.mensaje_advertencia}
+                onChange={(e) =>
+                  handleBrandFieldChange("mensaje_advertencia", e.target.value)
+                }
+                placeholder={DEFAULT_BRAND_IDENTITY.mensaje_advertencia}
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="brand-msg-success"
+                className="mb-1.5 block text-xs font-bold text-slate-900"
+              >
+                Mensaje del avatar al finalizar el examen (Éxito)
+              </label>
+              <textarea
+                id="brand-msg-success"
+                rows={3}
+                value={draftConfig.mensaje_exito}
+                onChange={(e) =>
+                  handleBrandFieldChange("mensaje_exito", e.target.value)
+                }
+                placeholder={DEFAULT_BRAND_IDENTITY.mensaje_exito}
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-brand focus:outline-none"
+              />
+            </div>
+          </div>
+        </section>
 
         {errorMessage ? (
           <div
@@ -593,7 +741,10 @@ export default function AdminPersonalizacionPage() {
 
               <div className="mt-3 rounded-2xl border border-slate-200 bg-app-surface p-4 shadow-sm">
                 <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-soft-text">
-                  Aula 20 · CEPREUNMSM
+                  {draftConfig.nombre_marca || DEFAULT_BRAND_IDENTITY.nombre_marca}{" "}
+                  ·{" "}
+                  {draftConfig.subtitulo_marca ||
+                    DEFAULT_BRAND_IDENTITY.subtitulo_marca}
                 </span>
 
                 <h3 className="mt-3 text-base font-extrabold text-app-text">

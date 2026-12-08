@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   User,
 } from "lucide-react";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
 import { createClient } from "@/lib/supabase/client";
 import type { PadronHabilitado, Simulacro } from "@/types/database";
@@ -29,6 +30,7 @@ export function StudentLoginForm({
   simulacro,
   onAuthenticated,
 }: StudentLoginFormProps) {
+  const { config } = usePlatformConfig();
   const [dniCodigo, setDniCodigo] = useState("");
   const [nombreCompleto, setNombreCompleto] = useState("");
   const [aulaTurno, setAulaTurno] = useState("");
@@ -98,7 +100,7 @@ export function StudentLoginForm({
         if (!padronRow) {
           setPadronMatch(null);
           setErrorMessage(
-            "Tu DNI o código no figura en el padrón habilitado para este simulacro. Comunícate con tu tutora de Aula 20."
+            "Tu DNI o código no figura en el padrón habilitado para este simulacro. Comunícate con tu tutora."
           );
           return;
         }
@@ -165,7 +167,7 @@ export function StudentLoginForm({
             className="mb-3"
           />
           <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-soft-text">
-            Aula 20 · {simulacro.area || "GENERAL"}
+            {config.nombre_marca} · {simulacro.area || "GENERAL"}
           </span>
           <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 break-words">
             {simulacro.titulo}
@@ -275,7 +277,7 @@ export function StudentLoginForm({
                     required
                     value={aulaTurno}
                     onChange={(event) => setAulaTurno(event.target.value)}
-                    placeholder="Ej. Aula 20 - Mañana"
+                    placeholder="Ej. Grupo A - Mañana"
                     disabled={isChecking}
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pr-4 pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
                   />

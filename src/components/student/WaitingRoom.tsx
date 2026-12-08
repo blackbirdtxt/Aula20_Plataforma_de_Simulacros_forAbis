@@ -12,6 +12,7 @@ import {
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
 import type { AuthenticatedStudent } from "@/components/student/StudentLoginForm";
 import type { Simulacro } from "@/types/database";
@@ -67,6 +68,7 @@ export function WaitingRoom({
   student,
   onStartExam,
 }: WaitingRoomProps) {
+  const { config } = usePlatformConfig();
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -105,7 +107,7 @@ export function WaitingRoom({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wide text-brand">
-                Sala de Espera · Aula 20
+                Sala de Espera · {config.nombre_marca}
               </p>
               <h1 className="mt-1 text-lg font-bold text-slate-900 break-words">
                 {simulacro.titulo}
@@ -177,6 +179,12 @@ export function WaitingRoom({
               </h2>
             </div>
           </div>
+
+          {config.mensaje_advertencia ? (
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-medium text-amber-950 break-words">
+              {config.mensaje_advertencia}
+            </p>
+          ) : null}
 
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-start gap-3">

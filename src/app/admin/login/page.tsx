@@ -12,6 +12,7 @@ import {
   Mail,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
 
 function getSafeRedirectPath(rawPath: string | null): string {
@@ -39,6 +40,7 @@ function translateAuthError(message: string): string {
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { config } = usePlatformConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -92,7 +94,7 @@ function AdminLoginForm() {
         />
         <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-text">
           <GraduationCap className="h-4 w-4" />
-          <span>Aula 20 · Panel de Tutora</span>
+          <span>{config.nombre_marca} · Panel de Tutoría</span>
         </div>
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-app-text break-words">
           Acceso Administrativo
@@ -130,7 +132,7 @@ function AdminLoginForm() {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="tutora@aula20.edu.pe"
+              placeholder="tutora@institucion.edu.pe"
               disabled={isLoading}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pr-4 pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none disabled:bg-slate-100"
             />

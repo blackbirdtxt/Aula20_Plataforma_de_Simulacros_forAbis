@@ -28,7 +28,7 @@ const AVATAR_CONFIG: Record<
 > = {
   advertencia: {
     src: "/avatar/tutora-advertencia.webp",
-    defaultAlt: "Tutora de Aula 20 — Advertencia",
+    defaultAlt: "Tutora — Advertencia",
     ringClass: "ring-amber-400 bg-amber-50",
     animClass: "tutora-anim-advertencia",
     bgColor: "#FEF3C7",
@@ -37,7 +37,7 @@ const AVATAR_CONFIG: Record<
   },
   duda: {
     src: "/avatar/tutora-duda.webp",
-    defaultAlt: "Tutora de Aula 20 — Confirmación",
+    defaultAlt: "Tutora — Confirmación",
     ringClass: "ring-sky-400 bg-sky-50",
     animClass: "tutora-anim-duda",
     bgColor: "#E0F2FE",
@@ -46,7 +46,7 @@ const AVATAR_CONFIG: Record<
   },
   exito: {
     src: "/avatar/tutora-exito.webp",
-    defaultAlt: "Tutora de Aula 20 — Éxito",
+    defaultAlt: "Tutora — Éxito",
     ringClass: "ring-emerald-400 bg-emerald-50",
     animClass: "tutora-anim-exito",
     bgColor: "#D1FAE5",

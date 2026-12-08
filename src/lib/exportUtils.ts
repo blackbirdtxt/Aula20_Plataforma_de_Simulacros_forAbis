@@ -2,6 +2,10 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import {
+  DEFAULT_PLATFORM_CONFIG,
+  type PlatformConfig,
+} from "@/lib/platformConfig";
+import {
   calculateExamScore,
   extractUnacScoresFromEntrega,
   isUnacMultiBloqueSimulacro,
@@ -53,7 +57,7 @@ function buildSafeFileName(slugOrTitle: string, suffix: string): string {
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9-_]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "simulacro-aula20";
+      .replace(/^-+|-+$/g, "") || "simulacro-resultados";
   return `${safe}-${suffix}`;
 }
 
@@ -106,8 +110,12 @@ export function exportResultsToExcel(params: {
   bloques: Bloque[];
   preguntas: Pregunta[];
   entregas: EntregaAlumno[];
+  platformConfig?: Pick<PlatformConfig, "nombre_marca" | "subtitulo_marca">;
 }): void {
-  const { simulacro, bloques, preguntas, entregas } = params;
+  const { simulacro, bloques, preguntas, entregas, platformConfig } = params;
+  const brandName =
+    platformConfig?.nombre_marca?.trim() ||
+    DEFAULT_PLATFORM_CONFIG.nombre_marca;
   const ranked = rankEntregas(entregas);
   const sortedBlocks = [...bloques].sort((a, b) => a.orden - b.orden);
   const sortedQuestions = [...preguntas].sort(
@@ -294,6 +302,11 @@ export function exportResultsToExcel(params: {
   ws3["!cols"] = computeColWidths(sheet3AoA);
 
   const workbook = XLSX.utils.book_new();
+  workbook.Props = {
+    Title: `${simulacro.titulo} — Resultados`,
+    Author: brandName,
+    Subject: platformConfig?.subtitulo_marca ?? DEFAULT_PLATFORM_CONFIG.subtitulo_marca,
+  };
   XLSX.utils.book_append_sheet(workbook, ws1, "Ranking General");
   XLSX.utils.book_append_sheet(workbook, ws2, "Detalle por Bloques");
   XLSX.utils.book_append_sheet(workbook, ws3, "Sabana de Respuestas");
@@ -432,8 +445,21 @@ export function exportResultsToPdf(params: {
   bloques: Bloque[];
   preguntas?: Pregunta[];
   entregas: EntregaAlumno[];
+  platformConfig?: Pick<PlatformConfig, "nombre_marca" | "subtitulo_marca">;
 }): void {
-  const { simulacro, bloques, preguntas = [], entregas } = params;
+  const {
+    simulacro,
+    bloques,
+    preguntas = [],
+    entregas,
+    platformConfig,
+  } = params;
+  const brandName =
+    platformConfig?.nombre_marca?.trim() ||
+    DEFAULT_PLATFORM_CONFIG.nombre_marca;
+  const brandSubtitle =
+    platformConfig?.subtitulo_marca?.trim() ||
+    DEFAULT_PLATFORM_CONFIG.subtitulo_marca;
   const ranked = rankEntregas(entregas);
   const sortedBlocks = [...bloques].sort((a, b) => a.orden - b.orden);
   const isMultiBloque = isUnacMultiBloqueSimulacro(preguntas, entregas);
@@ -462,12 +488,16 @@ export function exportResultsToPdf(params: {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
   doc.setTextColor(30, 27, 75);
-  doc.text("AULA 20 — ACTA DE RESULTADOS OFICIAL", 14, 16);
+  doc.text(
+    `${brandName.toUpperCase()} — ACTA DE RESULTADOS OFICIAL`,
+    14,
+    16
+  );
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Simulacro: ${simulacro.titulo}`, 14, 23);
+  doc.text(`Simulacro: ${simulacro.titulo}   (${brandSubtitle})`, 14, 23);
   doc.text(
     `Área: ${simulacro.area || "GENERAL"}   |   Fecha: ${formatDateTimeExport(
       simulacro.fecha_inicio

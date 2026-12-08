@@ -17,7 +17,14 @@ export type AvatarUrls = {
   avatar_exito_url: string | null;
 };
 
-export type PlatformConfig = ThemeColors & AvatarUrls;
+export type BrandIdentityConfig = {
+  nombre_marca: string;
+  subtitulo_marca: string;
+  mensaje_advertencia: string;
+  mensaje_exito: string;
+};
+
+export type PlatformConfig = ThemeColors & AvatarUrls & BrandIdentityConfig;
 
 export type ThemePreset = {
   id: string;
@@ -27,7 +34,7 @@ export type ThemePreset = {
 };
 
 export const CONFIG_ROW_ID = "default";
-export const PLATFORM_CONFIG_CACHE_KEY = "aula20_platform_config_v1";
+export const PLATFORM_CONFIG_CACHE_KEY = "platform_config_v2";
 export const AVATAR_BUCKET_NAME = "avatar-tutora";
 export const AVATAR_MAX_BYTES = 1024 * 1024; // 1 MB
 
@@ -50,8 +57,18 @@ export const DEFAULT_THEME_COLORS: ThemeColors = {
   color_texto: "#0f172a",
 };
 
+export const DEFAULT_BRAND_IDENTITY: BrandIdentityConfig = {
+  nombre_marca: "Plataforma de Simulacros",
+  subtitulo_marca: "Evaluación Virtual",
+  mensaje_advertencia:
+    "Lee atentamente las reglas anti-trampa antes de comenzar. Cualquier salida de la pestaña reinicia tu examen en la pregunta 1.",
+  mensaje_exito:
+    "Tus respuestas fueron registradas correctamente. Tu tutoría publicará las actas oficiales al culminar la jornada.",
+};
+
 export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   ...DEFAULT_THEME_COLORS,
+  ...DEFAULT_BRAND_IDENTITY,
   avatar_advertencia_url: null,
   avatar_duda_url: null,
   avatar_exito_url: null,
@@ -59,8 +76,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
 
 export const THEME_PRESETS: ThemePreset[] = [
   {
-    id: "aula20-indigo",
-    nombre: "Aula 20 Índigo (Original)",
+    id: "indigo-institucional",
+    nombre: "Índigo Institucional (Original)",
     descripcion: "Paleta institucional clásica de alto contraste.",
     colors: DEFAULT_THEME_COLORS,
   },
@@ -131,10 +148,33 @@ export function normalizeHexColor(value: unknown, fallback: string): string {
   return fallback;
 }
 
+function normalizeTextField(value: unknown, fallback: string): string {
+  if (typeof value === "string" && value.trim()) {
+    return value.trim();
+  }
+  return fallback;
+}
+
 export function normalizePlatformConfig(
   raw?: Partial<ConfiguracionPlataforma> | Partial<PlatformConfig> | null
 ): PlatformConfig {
   return {
+    nombre_marca: normalizeTextField(
+      raw?.nombre_marca,
+      DEFAULT_PLATFORM_CONFIG.nombre_marca
+    ),
+    subtitulo_marca: normalizeTextField(
+      raw?.subtitulo_marca,
+      DEFAULT_PLATFORM_CONFIG.subtitulo_marca
+    ),
+    mensaje_advertencia: normalizeTextField(
+      raw?.mensaje_advertencia,
+      DEFAULT_PLATFORM_CONFIG.mensaje_advertencia
+    ),
+    mensaje_exito: normalizeTextField(
+      raw?.mensaje_exito,
+      DEFAULT_PLATFORM_CONFIG.mensaje_exito
+    ),
     color_primario: normalizeHexColor(
       raw?.color_primario,
       DEFAULT_PLATFORM_CONFIG.color_primario
@@ -215,12 +255,31 @@ export function writeCachedPlatformConfig(config: PlatformConfig): void {
   }
 }
 
-export async function fetchPlatformConfig(): Promise<{
+export async function fetchPlatformConfig(tutorId?: string | null): Promise<{
   config: PlatformConfig;
   tableAvailable: boolean;
 }> {
   try {
     const supabase = createClient();
+    const resolvedTutorId = tutorId?.trim() || null;
+
+    if (resolvedTutorId) {
+      const { data: tutorData, error: tutorError } = await supabase
+        .from("configuracion_plataforma")
+        .select("*")
+        .eq("tutor_id", resolvedTutorId)
+        .maybeSingle();
+
+      if (!tutorError && tutorData) {
+        const normalized = normalizePlatformConfig(tutorData);
+        writeCachedPlatformConfig(normalized);
+        return {
+          config: normalized,
+          tableAvailable: true,
+        };
+      }
+    }
+
     const { data, error } = await supabase
       .from("configuracion_plataforma")
       .select("*")

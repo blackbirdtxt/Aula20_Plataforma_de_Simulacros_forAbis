@@ -342,6 +342,9 @@ export function BlockScoreEditor({
         : undefined,
       pesos_unac: source.pesos_unac ? { ...source.pesos_unac } : undefined,
     };
+    if ("persistedId" in copy) {
+      delete (copy as { persistedId?: string }).persistedId;
+    }
     const nextList = [...bloques];
     nextList.splice(index + 1, 0, copy);
     onChange(reindexBlocks(nextList));

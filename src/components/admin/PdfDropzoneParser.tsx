@@ -198,6 +198,8 @@ export function PdfDropzoneParser({
   const [searchTerm, setSearchTerm] = useState("");
   const [filterBlockId, setFilterBlockId] = useState("ALL");
   const [uploadingImageFor, setUploadingImageFor] = useState<string | null>(null);
+  const [confirmClearQuestions, setConfirmClearQuestions] = useState(false);
+  const [confirmClearKeys, setConfirmClearKeys] = useState(false);
 
   const defaultBlockId = bloques[0]?.tempId ?? "";
   const effectiveRangeBlockId =
@@ -604,6 +606,32 @@ export function PdfDropzoneParser({
     onChangeQuestions([...questions, draft]);
   }
 
+  function handleClearAllQuestions() {
+    onChangeQuestions([]);
+    setConfirmClearQuestions(false);
+    setErrorMessage(null);
+    setStatusMessage(
+      "Se vaciaron todas las preguntas cargadas. El título, horarios y pesos se mantienen intactos."
+    );
+  }
+
+  function handleClearAllKeys() {
+    setKeyPasteText("");
+    if (questions.length > 0) {
+      onChangeQuestions(
+        questions.map((question) => ({
+          ...question,
+          clave_correcta: "A",
+        }))
+      );
+    }
+    setConfirmClearKeys(false);
+    setErrorMessage(null);
+    setStatusMessage(
+      "Se limpiaron las claves de respuesta (restablecidas a A por defecto) y el cuadro de claves pegadas."
+    );
+  }
+
   async function uploadImageToStorage(tempId: string, file: File) {
     if (!file.type.startsWith("image/")) {
       setErrorMessage("Solo se permiten archivos de imagen (WebP, PNG, JPG).");
@@ -943,6 +971,76 @@ export function PdfDropzoneParser({
               <Plus className="h-4 w-4" />
               <span>Agregar pregunta manual</span>
             </button>
+
+            {confirmClearKeys ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1">
+                <span className="text-xs font-bold text-amber-950">
+                  ¿Limpiar claves?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearAllKeys}
+                  className="min-h-[38px] rounded-lg bg-amber-700 px-3 text-xs font-bold text-white hover:bg-amber-800"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearKeys(false)}
+                  className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={questions.length === 0 && !keyPasteText.trim()}
+                onClick={() => {
+                  setConfirmClearKeys(true);
+                  setConfirmClearQuestions(false);
+                }}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 text-sm font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-40"
+              >
+                <KeyRound className="h-4 w-4" />
+                <span>Limpiar claves</span>
+              </button>
+            )}
+
+            {confirmClearQuestions ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1">
+                <span className="text-xs font-bold text-red-900">
+                  ¿Vaciar {questions.length} preguntas?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearAllQuestions}
+                  className="min-h-[38px] rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800"
+                >
+                  Vaciar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearQuestions(false)}
+                  className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={() => {
+                  setConfirmClearQuestions(true);
+                  setConfirmClearKeys(false);
+                }}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Vaciar preguntas cargadas</span>
+              </button>
+            )}
           </div>
         </div>
 

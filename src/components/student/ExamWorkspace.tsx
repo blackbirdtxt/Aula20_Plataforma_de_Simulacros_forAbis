@@ -60,7 +60,7 @@ export function ExamWorkspace({
   student,
   onSubmitExam,
 }: ExamWorkspaceProps) {
-  const storageKey = `aula20_exam_${simulacro.id}_${student.dni_codigo}`;
+  const storageKey = `sim_exam_${simulacro.id}_${student.dni_codigo}`;
 
   const [respuestas, setRespuestas] = useState<RespuestasAlumno>({});
   const [markedNumbers, setMarkedNumbers] = useState<number[]>([]);

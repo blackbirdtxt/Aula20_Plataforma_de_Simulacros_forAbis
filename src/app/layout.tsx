@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Aula 20 — Plataforma de Simulacros",
+  title: "Plataforma de Simulacros — Evaluación Virtual",
   description:
-    "Plataforma de simulacros tipo admisión UNMSM / CEPREUNMSM para Aula 20.",
+    "Plataforma de simulacros tipo admisión y evaluación virtual cronometrada.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

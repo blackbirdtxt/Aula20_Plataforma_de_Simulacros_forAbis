@@ -216,7 +216,7 @@ export function PadronUploader({
               rows={4}
               value={pasteInput}
               onChange={(event) => setPasteInput(event.target.value)}
-              placeholder={"72345678\tPérez García Ana\tAula 20 - Mañana\n74561234\tQuispe Ramos Luis\tAula 20 - Tarde"}
+              placeholder={"72345678\tPérez García Ana\tGrupo A - Mañana\n74561234\tQuispe Ramos Luis\tGrupo B - Tarde"}
               className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
             />
             <button
@@ -267,7 +267,7 @@ export function PadronUploader({
                 type="text"
                 value={manualAula}
                 onChange={(event) => setManualAula(event.target.value)}
-                placeholder="Ej. Aula 20 - Mañana"
+                placeholder="Ej. Grupo A - Mañana"
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
               />
             </div>

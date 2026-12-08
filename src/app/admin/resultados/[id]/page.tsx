@@ -12,14 +12,17 @@ import {
   Calculator,
   CheckCircle2,
   Eye,
+  FileEdit,
   FileSpreadsheet,
   FileText,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Trash2,
   Users,
 } from "lucide-react";
 import { StudentDetailModal } from "@/components/admin/StudentDetailModal";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import {
   exportResultsToExcel,
   exportResultsToPdf,
@@ -66,6 +69,7 @@ type EditableBlockWeights = {
 function AdminResultadosContent() {
   const params = useParams<{ id: string }>();
   const simulacroId = typeof params?.id === "string" ? params.id : "";
+  const { config } = usePlatformConfig();
 
   const [simulacro, setSimulacro] = useState<Simulacro | null>(null);
   const [bloques, setBloques] = useState<Bloque[]>([]);
@@ -89,6 +93,15 @@ function AdminResultadosContent() {
   const [editableWeights, setEditableWeights] = useState<
     EditableBlockWeights[]
   >([]);
+
+  const [confirmDeleteEntregaId, setConfirmDeleteEntregaId] = useState<
+    string | null
+  >(null);
+  const [deletingEntregaId, setDeletingEntregaId] = useState<string | null>(
+    null
+  );
+  const [showClearAllModal, setShowClearAllModal] = useState(false);
+  const [isClearingAll, setIsClearingAll] = useState(false);
 
   const loadResultados = useCallback(async () => {
     if (!simulacroId) {
@@ -469,8 +482,130 @@ function AdminResultadosContent() {
     }
   }
 
+  async function handleDeleteEntrega(entrega: EntregaAlumno) {
+    setDeletingEntregaId(entrega.id);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("entregas_alumnos")
+        .delete()
+        .eq("id", entrega.id);
+
+      if (error) {
+        setErrorMessage(
+          `No se pudo borrar el intento de ${entrega.nombre_completo}: ${error.message}`
+        );
+        return;
+      }
+
+      setEntregas((prev) => prev.filter((item) => item.id !== entrega.id));
+      if (selectedEntregaId === entrega.id) {
+        setSelectedEntregaId(null);
+      }
+      setConfirmDeleteEntregaId(null);
+      setStatusMessage(
+        `Se eliminó el intento de ${entrega.nombre_completo} (${entrega.dni_codigo}).`
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Error borrando intento."
+      );
+    } finally {
+      setDeletingEntregaId(null);
+    }
+  }
+
+  async function handleClearAllEntregas() {
+    if (!simulacro) return;
+    setIsClearingAll(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("entregas_alumnos")
+        .delete()
+        .eq("simulacro_id", simulacro.id);
+
+      if (error) {
+        setErrorMessage(
+          `No se pudieron vaciar los resultados: ${error.message}`
+        );
+        return;
+      }
+
+      setEntregas([]);
+      setSelectedEntregaId(null);
+      setConfirmDeleteEntregaId(null);
+      setShowClearAllModal(false);
+      setStatusMessage(
+        "Se vaciaron todos los intentos registrados. El simulacro quedó en 0 intentos."
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Error vaciando resultados."
+      );
+    } finally {
+      setIsClearingAll(false);
+    }
+  }
+
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
+      {showClearAllModal ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-all-results-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2
+                  id="clear-all-results-title"
+                  className="text-lg font-extrabold text-slate-900"
+                >
+                  ¿Vaciar todos los resultados?
+                </h2>
+                <p className="mt-1 text-sm text-slate-600 break-words">
+                  Se eliminarán de forma permanente los{" "}
+                  <strong>{entregas.length}</strong> intento(s) registrados en{" "}
+                  <strong>{simulacro?.titulo}</strong>, dejando el simulacro en{" "}
+                  <strong>0 intentos</strong> antes de iniciar.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={isClearingAll}
+                onClick={() => setShowClearAllModal(false)}
+                className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isClearingAll}
+                onClick={() => void handleClearAllEntregas()}
+                className="min-h-[48px] rounded-xl bg-red-700 px-5 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {isClearingAll ? "Vaciando..." : "Sí, vaciar todos"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <StudentDetailModal
         entrega={selectedRanked?.entrega ?? null}
         puesto={selectedRanked?.puesto ?? null}
@@ -500,6 +635,16 @@ function AdminResultadosContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {simulacro ? (
+              <Link
+                href={`/admin/editar/${simulacro.id}`}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 hover:bg-slate-100"
+              >
+                <FileEdit className="h-4 w-4" />
+                <span>Editar examen</span>
+              </Link>
+            ) : null}
+
             <button
               type="button"
               disabled={!simulacro || isRecalculating || isLoading}
@@ -524,6 +669,7 @@ function AdminResultadosContent() {
                   bloques,
                   preguntas,
                   entregas,
+                  platformConfig: config,
                 });
               }}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
@@ -542,12 +688,23 @@ function AdminResultadosContent() {
                   bloques,
                   preguntas,
                   entregas,
+                  platformConfig: config,
                 });
               }}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
             >
               <FileText className="h-4 w-4" />
               <span>Exportar PDF</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!simulacro || entregas.length === 0}
+              onClick={() => setShowClearAllModal(true)}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Vaciar todos los resultados</span>
             </button>
           </div>
         </div>
@@ -946,14 +1103,46 @@ function AdminResultadosContent() {
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setSelectedEntregaId(entrega.id)}
-                        className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 hover:bg-slate-100"
-                      >
-                        <Eye className="h-4 w-4" />
-                        <span>Ver detalle</span>
-                      </button>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEntregaId(entrega.id)}
+                          className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 hover:bg-slate-100"
+                        >
+                          <Eye className="h-4 w-4" />
+                          <span>Ver detalle</span>
+                        </button>
+                        {confirmDeleteEntregaId === entrega.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingEntregaId === entrega.id}
+                              onClick={() => void handleDeleteEntrega(entrega)}
+                              className="min-h-[48px] rounded-xl bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                            >
+                              {deletingEntregaId === entrega.id
+                                ? "Borrando..."
+                                : "Confirmar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteEntregaId(null)}
+                              className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteEntregaId(entrega.id)}
+                            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 text-xs font-bold text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            <span>Borrar intento</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -1145,14 +1334,54 @@ function AdminResultadosContent() {
                             )}
                           </td>
                           <td className="px-3 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedEntregaId(entrega.id)}
-                              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
-                            >
-                              <Eye className="h-4 w-4" />
-                              <span>Inspeccionar</span>
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedEntregaId(entrega.id)}
+                                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                              >
+                                <Eye className="h-4 w-4" />
+                                <span>Inspeccionar</span>
+                              </button>
+                              {confirmDeleteEntregaId === entrega.id ? (
+                                <div className="inline-flex items-center gap-1 rounded-xl border border-red-300 bg-red-50 px-2 py-1">
+                                  <button
+                                    type="button"
+                                    disabled={deletingEntregaId === entrega.id}
+                                    onClick={() =>
+                                      void handleDeleteEntrega(entrega)
+                                    }
+                                    className="min-h-[38px] rounded-lg bg-red-700 px-2.5 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                                  >
+                                    {deletingEntregaId === entrega.id
+                                      ? "..."
+                                      : "Confirmar"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmDeleteEntregaId(null)
+                                    }
+                                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700"
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title="Borrar intento"
+                                  aria-label={`Borrar intento de ${entrega.nombre_completo}`}
+                                  onClick={() =>
+                                    setConfirmDeleteEntregaId(entrega.id)
+                                  }
+                                  className="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border border-red-200 bg-white px-3 text-xs font-bold text-red-700 hover:bg-red-50"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  <span>Borrar intento</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

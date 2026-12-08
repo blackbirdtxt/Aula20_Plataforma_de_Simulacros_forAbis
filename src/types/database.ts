@@ -59,6 +59,7 @@ export type Simulacro = {
   duracion_minutos: number;
   restringir_padron: boolean;
   mostrar_resultados_alumno: boolean;
+  tutor_id?: string | null;
   created_at: string;
 };
 
@@ -71,6 +72,7 @@ export type SimulacroInsert = {
   duracion_minutos?: number;
   restringir_padron?: boolean;
   mostrar_resultados_alumno?: boolean;
+  tutor_id?: string | null;
   created_at?: string;
 };
 
@@ -178,6 +180,11 @@ export type EntregaAlumnoUpdate = Partial<EntregaAlumnoInsert>;
 
 export type ConfiguracionPlataforma = {
   id: string;
+  nombre_marca: string;
+  subtitulo_marca: string;
+  mensaje_advertencia: string;
+  mensaje_exito: string;
+  tutor_id: string | null;
   color_primario: string;
   color_primario_hover: string;
   color_acento_suave: string;
@@ -193,6 +200,11 @@ export type ConfiguracionPlataforma = {
 
 export type ConfiguracionPlataformaInsert = {
   id?: string;
+  nombre_marca?: string;
+  subtitulo_marca?: string;
+  mensaje_advertencia?: string;
+  mensaje_exito?: string;
+  tutor_id?: string | null;
   color_primario?: string;
   color_primario_hover?: string;
   color_acento_suave?: string;

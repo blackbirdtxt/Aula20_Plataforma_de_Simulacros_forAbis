@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createClient } from "@/lib/supabase/client";
 import {
   applyThemeColorsToDocument,
   DEFAULT_PLATFORM_CONFIG,
@@ -24,7 +25,7 @@ type PlatformConfigContextValue = {
   isTableAvailable: boolean;
   isLoaded: boolean;
   applyConfigLocally: (nextConfig: PlatformConfig, persistCache?: boolean) => void;
-  refreshConfig: () => Promise<void>;
+  refreshConfig: (tutorId?: string | null) => Promise<void>;
 };
 
 const PlatformConfigContext = createContext<PlatformConfigContextValue>({
@@ -45,6 +46,9 @@ export function PlatformConfigProvider({ children }: { children: ReactNode }) {
       const normalized = normalizePlatformConfig(nextConfig);
       setConfig(normalized);
       applyThemeColorsToDocument(normalized);
+      if (typeof document !== "undefined" && normalized.nombre_marca) {
+        document.title = `${normalized.nombre_marca} — ${normalized.subtitulo_marca}`;
+      }
       if (persistCache) {
         writeCachedPlatformConfig(normalized);
       }
@@ -52,11 +56,27 @@ export function PlatformConfigProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const refreshConfig = useCallback(async () => {
-    const result = await fetchPlatformConfig();
+  const refreshConfig = useCallback(async (tutorId?: string | null) => {
+    let targetTutorId = tutorId;
+    if (targetTutorId === undefined) {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        targetTutorId = user?.id ?? null;
+      } catch {
+        targetTutorId = null;
+      }
+    }
+
+    const result = await fetchPlatformConfig(targetTutorId);
     setConfig(result.config);
     setIsTableAvailable(result.tableAvailable);
     applyThemeColorsToDocument(result.config);
+    if (typeof document !== "undefined" && result.config.nombre_marca) {
+      document.title = `${result.config.nombre_marca} — ${result.config.subtitulo_marca}`;
+    }
     setIsLoaded(true);
   }, []);
 

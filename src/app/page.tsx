@@ -4,10 +4,12 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, GraduationCap, Search, ShieldCheck } from "lucide-react";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
 
 export default function HomePage() {
   const router = useRouter();
+  const { config } = usePlatformConfig();
   const [slugCode, setSlugCode] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -33,11 +35,11 @@ export default function HomePage() {
 
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-soft-text">
               <GraduationCap className="h-4 w-4" />
-              <span>Aula 20 · UNMSM / CEPRE</span>
+              <span>{config.subtitulo_marca}</span>
             </div>
 
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-app-text break-words">
-              Plataforma de Simulacros
+              {config.nombre_marca}
             </h1>
             <p className="mt-2 text-sm text-slate-600 break-words">
               Ingresa el código del simulacro compartido por tu tutora en

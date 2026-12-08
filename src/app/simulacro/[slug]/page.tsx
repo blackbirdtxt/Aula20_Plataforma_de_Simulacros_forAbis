@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Trophy,
 } from "lucide-react";
+import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
 import { ExamWorkspace } from "@/components/student/ExamWorkspace";
 import {
@@ -41,6 +42,7 @@ type StudentStage =
 function SimulacroStudentFlow() {
   const params = useParams<{ slug: string }>();
   const slug = typeof params?.slug === "string" ? params.slug : "";
+  const { config, refreshConfig } = usePlatformConfig();
 
   const [stage, setStage] = useState<StudentStage>("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,6 +113,7 @@ function SimulacroStudentFlow() {
       setSimulacro(simData);
       setBloques(bloquesData ?? []);
       setPreguntas(preguntasData ?? []);
+      await refreshConfig(simData.tutor_id ?? null);
 
       const endMs =
         new Date(simData.fecha_inicio).getTime() +
@@ -129,7 +132,7 @@ function SimulacroStudentFlow() {
       setLoadError(msg);
       setStage("error");
     }
-  }, [slug]);
+  }, [slug, refreshConfig]);
 
   useEffect(() => {
     const initTimer = window.setTimeout(() => {
@@ -257,7 +260,7 @@ function SimulacroStudentFlow() {
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-border border-t-brand" />
             <p className="mt-4 text-sm font-semibold text-slate-700">
-              Cargando simulacro de Aula 20...
+              Cargando simulacro...
             </p>
           </div>
         ) : null}
@@ -269,7 +272,8 @@ function SimulacroStudentFlow() {
               Simulacro no encontrado
             </h1>
             <p className="mt-2 text-sm text-slate-600 break-words">
-              Verifica el enlace compartido por tu tutora de Aula 20. El código{" "}
+              Verifica el enlace compartido por tu tutora en{" "}
+              <strong>{config.nombre_marca}</strong>. El código{" "}
               <strong className="font-mono">{slug}</strong> no corresponde a un
               simulacro activo.
             </p>
@@ -309,7 +313,7 @@ function SimulacroStudentFlow() {
             <p className="mt-2 text-sm text-slate-600 break-words">
               El horario establecido para{" "}
               <strong>{simulacro.titulo}</strong> ya culminó. Comunícate con
-              tu tutora de Aula 20 si necesitas asistencia.
+              tu tutora si necesitas asistencia.
             </p>
           </div>
         ) : null}
@@ -355,7 +359,7 @@ function SimulacroStudentFlow() {
                 ¡Examen registrado con éxito!
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-slate-700 break-words">
-                Tus respuestas fueron enviadas a tu tutora de Aula 20.
+                {config.mensaje_exito}
               </p>
 
               <div className="mt-4 rounded-xl bg-slate-50 p-3 text-left text-xs text-slate-700">
@@ -433,7 +437,7 @@ export default function SimulacroStudentPage() {
           <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col items-center justify-center bg-app-bg px-6 text-center text-app-text shadow-sm">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-border border-t-brand" />
             <p className="mt-4 text-sm font-semibold text-slate-700">
-              Cargando simulacro de Aula 20...
+              Cargando simulacro...
             </p>
           </div>
         </div>
