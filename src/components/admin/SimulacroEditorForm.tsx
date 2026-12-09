@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Calculator,
   CalendarClock,
@@ -35,7 +36,12 @@ import {
   isActitudinalQuestion,
 } from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
-import type { Bloque, CarpetaSimulacro, Pregunta } from "@/types/database";
+import type {
+  Bloque,
+  CarpetaSimulacro,
+  ModalidadSimulacro,
+  Pregunta,
+} from "@/types/database";
 
 type EditableBloqueDraft = BloqueDraft & {
   persistedId?: string;
@@ -108,6 +114,7 @@ export function SimulacroEditorForm({
   const [area, setArea] = useState("GENERAL");
   const [fechaInicioLocal, setFechaInicioLocal] = useState("");
   const [duracionMinutos, setDuracionMinutos] = useState("180");
+  const [modalidad, setModalidad] = useState<ModalidadSimulacro>("presencial");
   const [restringirPadron, setRestringirPadron] = useState(false);
   const [mostrarResultadosAlumno, setMostrarResultadosAlumno] = useState(false);
   const [carpetaId, setCarpetaId] = useState("");
@@ -321,6 +328,9 @@ export function SimulacroEditorForm({
       setArea(simData.area ?? "GENERAL");
       setFechaInicioLocal(toDateTimeLocalValue(simData.fecha_inicio));
       setDuracionMinutos(String(simData.duracion_minutos));
+      setModalidad(
+        simData.modalidad === "virtual" ? "virtual" : "presencial"
+      );
       setRestringirPadron(Boolean(simData.restringir_padron));
       setMostrarResultadosAlumno(Boolean(simData.mostrar_resultados_alumno));
       setCarpetaId(simData.carpeta_id ?? "");
@@ -368,6 +378,40 @@ export function SimulacroEditorForm({
     }
     return counts;
   }, [bloques, questions]);
+
+  const editorPreventiveWarnings = useMemo(() => {
+    const emptyBlocks = bloques
+      .filter((b) => (questionCountByBlock[b.tempId] ?? 0) === 0)
+      .map((b) => b.nombre.trim() || `Bloque ${b.orden}`);
+
+    const missingNumbers: number[] = [];
+    if (questions.length > 0) {
+      const uniqueSortedNums = Array.from(
+        new Set(
+          questions
+            .map((q) => q.numero_pregunta)
+            .filter((n) => Number.isFinite(n) && n >= 1)
+        )
+      ).sort((a, b) => a - b);
+
+      for (let i = 1; i < uniqueSortedNums.length; i += 1) {
+        const prev = uniqueSortedNums[i - 1];
+        const curr = uniqueSortedNums[i];
+        if (curr - prev > 1) {
+          for (let missing = prev + 1; missing < curr; missing += 1) {
+            missingNumbers.push(missing);
+            if (missingNumbers.length >= 15) break;
+          }
+        }
+        if (missingNumbers.length >= 15) break;
+      }
+    }
+
+    return {
+      emptyBlocks,
+      missingNumbers,
+    };
+  }, [bloques, questionCountByBlock, questions]);
 
   function handleTitleChange(nextTitle: string) {
     setTitulo(nextTitle);
@@ -579,20 +623,38 @@ export function SimulacroEditorForm({
     try {
       const supabase = createClient();
 
-      const { error: simUpdateError } = await supabase
+      const simUpdateBase = {
+        titulo: validated.trimmedTitle,
+        slug: validated.normalizedSlug,
+        area: area.trim() || "GENERAL",
+        fecha_inicio: validated.parsedStartDate.toISOString(),
+        duracion_minutos: validated.parsedDuration,
+        restringir_padron: restringirPadron,
+        mostrar_resultados_alumno: mostrarResultadosAlumno,
+        carpeta_id: carpetaId || null,
+        salon: salon.trim() || null,
+      };
+
+      let { error: simUpdateError } = await supabase
         .from("simulacros")
         .update({
-          titulo: validated.trimmedTitle,
-          slug: validated.normalizedSlug,
-          area: area.trim() || "GENERAL",
-          fecha_inicio: validated.parsedStartDate.toISOString(),
-          duracion_minutos: validated.parsedDuration,
-          restringir_padron: restringirPadron,
-          mostrar_resultados_alumno: mostrarResultadosAlumno,
-          carpeta_id: carpetaId || null,
-          salon: salon.trim() || null,
+          ...simUpdateBase,
+          modalidad,
         })
         .eq("id", simulacroId);
+
+      if (
+        simUpdateError &&
+        (simUpdateError.code === "PGRST204" ||
+          simUpdateError.code === "42703" ||
+          simUpdateError.message.includes("modalidad"))
+      ) {
+        const fallbackUpdate = await supabase
+          .from("simulacros")
+          .update(simUpdateBase)
+          .eq("id", simulacroId);
+        simUpdateError = fallbackUpdate.error;
+      }
 
       if (simUpdateError) {
         if (simUpdateError.code === "23505") {
@@ -840,22 +902,42 @@ export function SimulacroEditorForm({
         data: { user },
       } = await supabase.auth.getUser();
 
-      const { data: createdSimulacro, error: simulacroError } = await supabase
+      const simInsertBase = {
+        titulo: validated.trimmedTitle,
+        slug: validated.normalizedSlug,
+        area: area.trim() || "GENERAL",
+        fecha_inicio: validated.parsedStartDate.toISOString(),
+        duracion_minutos: validated.parsedDuration,
+        restringir_padron: restringirPadron,
+        mostrar_resultados_alumno: mostrarResultadosAlumno,
+        carpeta_id: carpetaId || null,
+        salon: salon.trim() || null,
+        tutor_id: user?.id ?? null,
+      };
+
+      let { data: createdSimulacro, error: simulacroError } = await supabase
         .from("simulacros")
         .insert({
-          titulo: validated.trimmedTitle,
-          slug: validated.normalizedSlug,
-          area: area.trim() || "GENERAL",
-          fecha_inicio: validated.parsedStartDate.toISOString(),
-          duracion_minutos: validated.parsedDuration,
-          restringir_padron: restringirPadron,
-          mostrar_resultados_alumno: mostrarResultadosAlumno,
-          carpeta_id: carpetaId || null,
-          salon: salon.trim() || null,
-          tutor_id: user?.id ?? null,
+          ...simInsertBase,
+          modalidad,
         })
         .select("*")
         .single();
+
+      if (
+        simulacroError &&
+        (simulacroError.code === "PGRST204" ||
+          simulacroError.code === "42703" ||
+          simulacroError.message.includes("modalidad"))
+      ) {
+        const fallbackInsert = await supabase
+          .from("simulacros")
+          .insert(simInsertBase)
+          .select("*")
+          .single();
+        createdSimulacro = fallbackInsert.data;
+        simulacroError = fallbackInsert.error;
+      }
 
       if (simulacroError || !createdSimulacro) {
         if (simulacroError?.code === "23505") {
@@ -1201,6 +1283,65 @@ export function SimulacroEditorForm({
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
                 />
               </div>
+
+              <div className="sm:col-span-2">
+                <span className="mb-2 block text-sm font-semibold text-slate-800">
+                  Modalidad de Aplicación
+                </span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label
+                    className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                      modalidad === "presencial"
+                        ? "border-brand bg-brand-soft/60 ring-1 ring-brand"
+                        : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="sim-modalidad"
+                      value="presencial"
+                      checked={modalidad === "presencial"}
+                      onChange={() => setModalidad("presencial")}
+                      className="mt-1 h-4 w-4 accent-brand"
+                    />
+                    <div>
+                      <span className="block text-sm font-bold text-slate-900">
+                        Presencial (Horario Estricto)
+                      </span>
+                      <span className="text-xs text-slate-600 break-words">
+                        Todos comparten la misma ventana global (fecha de inicio
+                        + duración).
+                      </span>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                      modalidad === "virtual"
+                        ? "border-brand bg-brand-soft/60 ring-1 ring-brand"
+                        : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="sim-modalidad"
+                      value="virtual"
+                      checked={modalidad === "virtual"}
+                      onChange={() => setModalidad("virtual")}
+                      className="mt-1 h-4 w-4 accent-brand"
+                    />
+                    <div>
+                      <span className="block text-sm font-bold text-slate-900">
+                        Virtual (Flexible al Ingresar)
+                      </span>
+                      <span className="text-xs text-slate-600 break-words">
+                        Habilitado desde la hora de inicio; cada alumno recibe
+                        sus minutos completos al entrar.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1268,6 +1409,41 @@ export function SimulacroEditorForm({
             entries={padronEntries}
             onChange={setPadronEntries}
           />
+
+          {editorPreventiveWarnings.emptyBlocks.length > 0 ||
+          editorPreventiveWarnings.missingNumbers.length > 0 ? (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                <div className="min-w-0 space-y-1">
+                  <p className="font-bold">
+                    Revisión preventiva antes de guardar:
+                  </p>
+                  {editorPreventiveWarnings.emptyBlocks.length > 0 ? (
+                    <p className="text-xs break-words">
+                      <strong>Bloques con 0 preguntas:</strong>{" "}
+                      {editorPreventiveWarnings.emptyBlocks.join(", ")}.
+                    </p>
+                  ) : null}
+                  {editorPreventiveWarnings.missingNumbers.length > 0 ? (
+                    <p className="text-xs break-words">
+                      <strong>Saltos en la numeración (faltan):</strong>{" "}
+                      {editorPreventiveWarnings.missingNumbers
+                        .slice(0, 12)
+                        .join(", ")}
+                      {editorPreventiveWarnings.missingNumbers.length > 12
+                        ? "..."
+                        : ""}
+                      .
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {errorMessage ? (
             <div

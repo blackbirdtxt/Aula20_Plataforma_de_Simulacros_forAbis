@@ -147,6 +147,7 @@ export function exportResultsToExcel(params: {
         "Malas",
         "Blancos",
         "Reinicios Anti-Trampa",
+        "Estado de Ingreso",
         "Fecha/Hora Envío",
       ]
     : [
@@ -159,10 +160,14 @@ export function exportResultsToExcel(params: {
         "Malas",
         "Blancos",
         "Reinicios Anti-Trampa",
+        "Estado de Ingreso",
         "Fecha/Hora Envío",
       ];
   const sheet1Rows = ranked.map(({ puesto, entrega }) => {
     const multi = isMultiBloque ? scoresByEntregaId.get(entrega.id) : undefined;
+    const estadoIngreso = entrega.ingreso_tardio
+      ? `A deshora (+${entrega.minutos_retraso ?? 0} min)`
+      : "Puntual";
     return isMultiBloque && multi
       ? [
           puesto,
@@ -176,6 +181,7 @@ export function exportResultsToExcel(params: {
           entrega.total_malas,
           entrega.total_blancos,
           entrega.reinicios_antitrampa,
+          estadoIngreso,
           formatDateTimeExport(entrega.enviado_at),
         ]
       : [
@@ -188,6 +194,7 @@ export function exportResultsToExcel(params: {
           entrega.total_malas,
           entrega.total_blancos,
           entrega.reinicios_antitrampa,
+          estadoIngreso,
           formatDateTimeExport(entrega.enviado_at),
         ];
   });

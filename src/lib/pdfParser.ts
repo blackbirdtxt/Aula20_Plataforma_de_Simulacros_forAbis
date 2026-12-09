@@ -83,6 +83,106 @@ const MACRO_COURSE_TITLES = [
   "HABILIDADES",
 ];
 
+export type CourseAliasEntry = {
+  curso: string;
+  bloqueSugerido: string;
+};
+
+export const ALIAS_CURSOS: Record<string, CourseAliasEntry> = {
+  "ALGEBRA": { curso: "ÁLGEBRA", bloqueSugerido: "Conocimientos" },
+  "ALG": { curso: "ÁLGEBRA", bloqueSugerido: "Conocimientos" },
+  "ARITMETICA": { curso: "ARITMÉTICA", bloqueSugerido: "Conocimientos" },
+  "ARIT": { curso: "ARITMÉTICA", bloqueSugerido: "Conocimientos" },
+  "GEOMETRIA": { curso: "GEOMETRÍA", bloqueSugerido: "Conocimientos" },
+  "GEOM": { curso: "GEOMETRÍA", bloqueSugerido: "Conocimientos" },
+  "TRIGONOMETRIA": { curso: "TRIGONOMETRÍA", bloqueSugerido: "Conocimientos" },
+  "TRIG": { curso: "TRIGONOMETRÍA", bloqueSugerido: "Conocimientos" },
+  "ESTADISTICA": { curso: "ESTADÍSTICA", bloqueSugerido: "Conocimientos" },
+  "APTITUD LOGICO MATEMATICO": { curso: "APTITUD LÓGICO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "APT LOGICO MAT": { curso: "APTITUD LÓGICO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "APT LOG MAT": { curso: "APTITUD LÓGICO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "LOGICO MATEMATICO": { curso: "APTITUD LÓGICO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "LOGICO MAT": { curso: "APTITUD LÓGICO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "LOG MAT": { curso: "APTITUD LÓGICO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "RAZONAMIENTO MATEMATICO": { curso: "RAZONAMIENTO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "RAZ MATEMATICO": { curso: "RAZONAMIENTO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "RAZ MAT": { curso: "RAZONAMIENTO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "HABILIDAD LOGICO MATEMATICA": { curso: "RAZONAMIENTO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "HAB LOGICO MAT": { curso: "RAZONAMIENTO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "RM": { curso: "RAZONAMIENTO MATEMÁTICO", bloqueSugerido: "Habilidades" },
+  "COMUNICACION VERBAL Y ESCRITA": { curso: "COMUNICACIÓN VERBAL Y ESCRITA", bloqueSugerido: "Habilidades" },
+  "COM VERBAL Y ESCRITA": { curso: "COMUNICACIÓN VERBAL Y ESCRITA", bloqueSugerido: "Habilidades" },
+  "COM VERBAL": { curso: "COMUNICACIÓN VERBAL Y ESCRITA", bloqueSugerido: "Habilidades" },
+  "COMUNICACION VERBAL": { curso: "COMUNICACIÓN VERBAL Y ESCRITA", bloqueSugerido: "Habilidades" },
+  "RAZONAMIENTO VERBAL": { curso: "RAZONAMIENTO VERBAL", bloqueSugerido: "Habilidades" },
+  "RAZ VERBAL": { curso: "RAZONAMIENTO VERBAL", bloqueSugerido: "Habilidades" },
+  "HABILIDAD VERBAL": { curso: "RAZONAMIENTO VERBAL", bloqueSugerido: "Habilidades" },
+  "HAB VERBAL": { curso: "RAZONAMIENTO VERBAL", bloqueSugerido: "Habilidades" },
+  "COMPRENSION VERBAL": { curso: "RAZONAMIENTO VERBAL", bloqueSugerido: "Habilidades" },
+  "RV": { curso: "RAZONAMIENTO VERBAL", bloqueSugerido: "Habilidades" },
+  "COMUNICACION DE VALORES": { curso: "COMUNICACIÓN DE VALORES", bloqueSugerido: "Actitudinal" },
+  "COM VALORES": { curso: "COMUNICACIÓN DE VALORES", bloqueSugerido: "Actitudinal" },
+  "CIVICA": { curso: "CÍVICA", bloqueSugerido: "Conocimientos" },
+  "EDUCACION CIVICA": { curso: "CÍVICA", bloqueSugerido: "Conocimientos" },
+  "ED CIVICA": { curso: "CÍVICA", bloqueSugerido: "Conocimientos" },
+  "PSICOLOGIA": { curso: "PSICOLOGÍA", bloqueSugerido: "Conocimientos" },
+  "PSIC": { curso: "PSICOLOGÍA", bloqueSugerido: "Conocimientos" },
+  "FILOSOFIA": { curso: "FILOSOFÍA", bloqueSugerido: "Conocimientos" },
+  "FIL": { curso: "FILOSOFÍA", bloqueSugerido: "Conocimientos" },
+  "FISICA": { curso: "FÍSICA", bloqueSugerido: "Conocimientos" },
+  "FIS": { curso: "FÍSICA", bloqueSugerido: "Conocimientos" },
+  "QUIMICA": { curso: "QUÍMICA", bloqueSugerido: "Conocimientos" },
+  "QUIM": { curso: "QUÍMICA", bloqueSugerido: "Conocimientos" },
+  "BIOLOGIA": { curso: "BIOLOGÍA", bloqueSugerido: "Conocimientos" },
+  "BIOL": { curso: "BIOLOGÍA", bloqueSugerido: "Conocimientos" },
+  "LENGUAJE Y LITERATURA": { curso: "LENGUAJE Y LITERATURA", bloqueSugerido: "Conocimientos" },
+  "LENG Y LIT": { curso: "LENGUAJE Y LITERATURA", bloqueSugerido: "Conocimientos" },
+  "LENGUA Y LIT": { curso: "LENGUAJE Y LITERATURA", bloqueSugerido: "Conocimientos" },
+  "LENGUA Y LITERATURA": { curso: "LENGUAJE Y LITERATURA", bloqueSugerido: "Conocimientos" },
+  "LENGUAJE": { curso: "LENGUAJE", bloqueSugerido: "Conocimientos" },
+  "LENG": { curso: "LENGUAJE", bloqueSugerido: "Conocimientos" },
+  "LITERATURA": { curso: "LITERATURA", bloqueSugerido: "Conocimientos" },
+  "LIT": { curso: "LITERATURA", bloqueSugerido: "Conocimientos" },
+  "GEOGRAFIA Y ECONOMIA": { curso: "GEOGRAFÍA Y ECONOMÍA", bloqueSugerido: "Conocimientos" },
+  "GEOG Y ECO": { curso: "GEOGRAFÍA Y ECONOMÍA", bloqueSugerido: "Conocimientos" },
+  "GEOGRAFIA": { curso: "GEOGRAFÍA", bloqueSugerido: "Conocimientos" },
+  "GEOG": { curso: "GEOGRAFÍA", bloqueSugerido: "Conocimientos" },
+  "ECONOMIA": { curso: "ECONOMÍA", bloqueSugerido: "Conocimientos" },
+  "ECON": { curso: "ECONOMÍA", bloqueSugerido: "Conocimientos" },
+  "HISTORIA": { curso: "HISTORIA", bloqueSugerido: "Conocimientos" },
+  "HIST": { curso: "HISTORIA", bloqueSugerido: "Conocimientos" },
+  "HISTORIA DEL PERU": { curso: "HISTORIA DEL PERÚ", bloqueSugerido: "Conocimientos" },
+  "HIST DEL PERU": { curso: "HISTORIA DEL PERÚ", bloqueSugerido: "Conocimientos" },
+  "HP": { curso: "HISTORIA DEL PERÚ", bloqueSugerido: "Conocimientos" },
+  "HISTORIA UNIVERSAL": { curso: "HISTORIA UNIVERSAL", bloqueSugerido: "Conocimientos" },
+  "HIST UNIVERSAL": { curso: "HISTORIA UNIVERSAL", bloqueSugerido: "Conocimientos" },
+  "HU": { curso: "HISTORIA UNIVERSAL", bloqueSugerido: "Conocimientos" },
+  "ACTITUDINAL": { curso: "ACTITUDINAL", bloqueSugerido: "Actitudinal" },
+  "INGLES": { curso: "INGLÉS", bloqueSugerido: "Conocimientos" },
+};
+
+function normalizeCourseAliasKey(raw: string): string {
+  return stripDiacritics(raw)
+    .toUpperCase()
+    .replace(/[.\-–—=*•·.:()\[\]/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function resolveCourseAlias(rawCourse: string): CourseAliasEntry | null {
+  const key = normalizeCourseAliasKey(rawCourse);
+  if (!key) return null;
+  if (ALIAS_CURSOS[key]) {
+    return ALIAS_CURSOS[key];
+  }
+  for (const course of PREUNIVERSITARIO_CURSOS) {
+    if (normalizeCourseAliasKey(course) === key) {
+      return { curso: course, bloqueSugerido: "Conocimientos" };
+    }
+  }
+  return null;
+}
+
 function stripDiacritics(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -100,18 +200,16 @@ function detectCourseHeader(
 
   // Debe estar mayormente en mayúsculas para considerarse encabezado de curso
   const letters = cleaned.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, "");
-  if (letters.length < 4) return null;
+  if (letters.length < 2) return null;
   const upperLetters = cleaned.replace(/[^A-ZÁÉÍÓÚÑ]/g, "");
   if (upperLetters.length / letters.length < 0.8) return null;
 
-  const normalized = stripDiacritics(cleaned).toUpperCase();
-
-  for (const course of PREUNIVERSITARIO_CURSOS) {
-    const normCourse = stripDiacritics(course).toUpperCase();
-    if (normalized === normCourse) {
-      return { type: "specific", name: course };
-    }
+  const resolvedAlias = resolveCourseAlias(cleaned);
+  if (resolvedAlias) {
+    return { type: "specific", name: resolvedAlias.curso };
   }
+
+  const normalized = stripDiacritics(cleaned).toUpperCase();
 
   for (const macro of MACRO_COURSE_TITLES) {
     const normMacro = stripDiacritics(macro).toUpperCase();
@@ -121,6 +219,94 @@ function detectCourseHeader(
   }
 
   return null;
+}
+
+const KNOWN_COURSE_PATTERNS: Array<{
+  pattern: RegExp;
+  type: "macro" | "specific";
+  name: string;
+}> = (() => {
+  const entries: Array<{
+    raw: string;
+    type: "macro" | "specific";
+    name: string;
+  }> = [];
+
+  for (const [aliasKey, entry] of Object.entries(ALIAS_CURSOS)) {
+    if (aliasKey.length >= 4) {
+      entries.push({ raw: aliasKey, type: "specific", name: entry.curso });
+    }
+  }
+  for (const course of PREUNIVERSITARIO_CURSOS) {
+    entries.push({
+      raw: stripDiacritics(course).toUpperCase(),
+      type: "specific",
+      name: course,
+    });
+  }
+  for (const macro of MACRO_COURSE_TITLES) {
+    entries.push({
+      raw: stripDiacritics(macro).toUpperCase(),
+      type: "macro",
+      name: macro,
+    });
+  }
+
+  // Ordenar de más largo a más corto para evitar coincidencias parciales
+  entries.sort((a, b) => b.raw.length - a.raw.length);
+
+  const seen = new Set<string>();
+  const compiled: Array<{
+    pattern: RegExp;
+    type: "macro" | "specific";
+    name: string;
+  }> = [];
+
+  for (const item of entries) {
+    if (seen.has(item.raw)) continue;
+    seen.add(item.raw);
+    const escapedWords = item.raw
+      .split(/\s+/)
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[\\s.\\-]+");
+    const regex = new RegExp(
+      `(?:^|\\s)(?:\\d{1,3}[\\s.\\-)]+|[IVX]{1,4}[\\s.\\-)]+)?(${escapedWords})[\\s.\\-:]*$`,
+      "i"
+    );
+    compiled.push({ pattern: regex, type: item.type, name: item.name });
+  }
+  return compiled;
+})();
+
+function extractTrailingCourseHeader(text: string): {
+  cleanText: string;
+  courseHeader: { type: "macro" | "specific"; name: string } | null;
+} {
+  const trimmed = text.trim();
+  if (!trimmed) return { cleanText: trimmed, courseHeader: null };
+
+  const normalized = stripDiacritics(trimmed);
+  for (const entry of KNOWN_COURSE_PATTERNS) {
+    const match = normalized.match(entry.pattern);
+    if (!match || match.index === undefined) continue;
+
+    // Verificar que el texto coincidente en el original esté mayormente en mayúsculas
+    const matchedSegment = trimmed.slice(match.index).trim();
+    const matchedLetters = matchedSegment.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, "");
+    const matchedUpper = matchedSegment.replace(/[^A-ZÁÉÍÓÚÑ]/g, "");
+    if (
+      matchedLetters.length >= 4 &&
+      matchedUpper.length / matchedLetters.length >= 0.8
+    ) {
+      const cleanText = trimmed.slice(0, match.index).trim();
+      return {
+        cleanText,
+        courseHeader: { type: entry.type, name: entry.name },
+      };
+    }
+  }
+
+  return { cleanText: trimmed, courseHeader: null };
 }
 
 function createEmptyAlternativas(): AlternativasPregunta {
@@ -359,11 +545,30 @@ export function parseQuestionsFromLines(
   let activeCourse: string | null = null;
   let pendingMacroCourse: string | null = null;
 
+  const applyCourseHeader = (header: {
+    type: "macro" | "specific";
+    name: string;
+  }) => {
+    if (header.type === "macro") {
+      pendingMacroCourse = header.name;
+      activeCourse = header.name;
+    } else {
+      activeCourse = header.name;
+      pendingMacroCourse = null;
+    }
+  };
+
   const pushCurrent = () => {
     if (!current) return;
     current.enunciado = current.enunciado.trim();
     for (const key of CLAVE_KEYS) {
-      current.alternativas[key] = current.alternativas[key].trim();
+      const { cleanText, courseHeader } = extractTrailingCourseHeader(
+        current.alternativas[key]
+      );
+      current.alternativas[key] = cleanText.trim();
+      if (courseHeader) {
+        applyCourseHeader(courseHeader);
+      }
     }
     if (
       current.enunciado.length > 0 ||
@@ -465,29 +670,60 @@ export function parseQuestionsFromLines(
     if (altMatch) {
       inSubList = false;
       lastSubListNum = 0;
+      let detectedTrailingHeader: {
+        type: "macro" | "specific";
+        name: string;
+      } | null = null;
       const inlineParts = splitInlineAlternatives(line);
       if (inlineParts.length > 1) {
         for (const part of inlineParts) {
+          const { cleanText, courseHeader } = extractTrailingCourseHeader(
+            part.text
+          );
+          if (courseHeader) {
+            detectedTrailingHeader = courseHeader;
+          }
           current.alternativas[part.key] = current.alternativas[part.key]
-            ? `${current.alternativas[part.key]} ${part.text}`
-            : part.text;
+            ? `${current.alternativas[part.key]} ${cleanText}`.trim()
+            : cleanText;
           activeAlt = part.key;
         }
       } else {
         const key = altMatch[1] as ClaveAlternativa;
-        const text = altMatch[2].trim();
+        const { cleanText, courseHeader } = extractTrailingCourseHeader(
+          altMatch[2].trim()
+        );
+        if (courseHeader) {
+          detectedTrailingHeader = courseHeader;
+        }
         current.alternativas[key] = current.alternativas[key]
-          ? `${current.alternativas[key]} ${text}`
-          : text;
+          ? `${current.alternativas[key]} ${cleanText}`.trim()
+          : cleanText;
         activeAlt = key;
+      }
+
+      if (detectedTrailingHeader) {
+        pushCurrent();
+        current = null;
+        activeAlt = null;
+        applyCourseHeader(detectedTrailingHeader);
       }
       continue;
     }
 
     if (activeAlt) {
-      current.alternativas[activeAlt] = current.alternativas[activeAlt]
-        ? `${current.alternativas[activeAlt]} ${line}`
-        : line;
+      const { cleanText, courseHeader } = extractTrailingCourseHeader(line);
+      if (cleanText) {
+        current.alternativas[activeAlt] = current.alternativas[activeAlt]
+          ? `${current.alternativas[activeAlt]} ${cleanText}`.trim()
+          : cleanText;
+      }
+      if (courseHeader) {
+        pushCurrent();
+        current = null;
+        activeAlt = null;
+        applyCourseHeader(courseHeader);
+      }
     } else {
       current.enunciado = current.enunciado
         ? `${current.enunciado}${inSubList ? "\n" : " "}${line}`

@@ -85,13 +85,17 @@ export function WaitingRoom({
     };
   }, []);
 
+  const isVirtual = simulacro.modalidad === "virtual";
   const startMs = new Date(simulacro.fecha_inicio).getTime();
   const endMs = startMs + simulacro.duracion_minutos * 60_000;
   const currentMs = nowMs ?? 0;
 
   const isBeforeStart = nowMs !== null && currentMs < startMs;
-  const isClosed = nowMs !== null && currentMs > endMs;
-  const canStart = nowMs !== null && currentMs >= startMs && currentMs <= endMs;
+  const isClosed = !isVirtual && nowMs !== null && currentMs > endMs;
+  const canStart =
+    nowMs !== null &&
+    currentMs >= startMs &&
+    (isVirtual || currentMs <= endMs);
 
   const msUntilStart = Math.max(0, startMs - currentMs);
   const msRemainingWindow = Math.max(0, endMs - currentMs);
@@ -145,6 +149,20 @@ export function WaitingRoom({
                 <p className="mt-1 text-xs text-slate-300 break-words">
                   La ventana de evaluación ya cerró. Si tuviste algún
                   inconveniente, comunícate con tu tutora.
+                </p>
+              </>
+            ) : isVirtual ? (
+              <>
+                <p className="flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                  <Clock className="h-4 w-4" />
+                  <span>Modalidad Virtual · Examen habilitado</span>
+                </p>
+                <p className="mt-1 font-mono text-3xl font-extrabold tracking-widest text-emerald-200">
+                  {formatCountdown(simulacro.duracion_minutos * 60_000)}
+                </p>
+                <p className="mt-1 text-xs text-slate-300 break-words">
+                  Al ingresar iniciarás tu temporizador personal con{" "}
+                  {simulacro.duracion_minutos} minutos completos.
                 </p>
               </>
             ) : (

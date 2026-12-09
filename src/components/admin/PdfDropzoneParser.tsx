@@ -36,6 +36,7 @@ import {
   parseExamPdf,
   parseQuestionsFromText,
   PREUNIVERSITARIO_CURSOS,
+  resolveCourseAlias,
   type ParsedQuestionDraft,
 } from "@/lib/pdfParser";
 import {
@@ -415,7 +416,9 @@ export function findMatchingBlockForCourse(
   bloques: BloqueDraft[],
   courseName: string
 ): BloqueDraft | undefined {
-  const normCourse = normalizeCourseToken(courseName);
+  const aliasEntry = resolveCourseAlias(courseName);
+  const effectiveCourse = aliasEntry?.curso ?? courseName;
+  const normCourse = normalizeCourseToken(effectiveCourse);
   if (!normCourse) return undefined;
 
   const exact = bloques.find(
@@ -437,6 +440,14 @@ export function findMatchingBlockForCourse(
       });
       if (found) return found;
     }
+  }
+
+  if (aliasEntry?.bloqueSugerido) {
+    const normSuggested = normalizeCourseToken(aliasEntry.bloqueSugerido);
+    const bySuggested = bloques.find((b) =>
+      normalizeCourseToken(b.nombre).includes(normSuggested)
+    );
+    if (bySuggested) return bySuggested;
   }
 
   if (normCourse.length >= 4) {

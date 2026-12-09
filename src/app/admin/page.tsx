@@ -83,11 +83,13 @@ type SimulacroStatus = "PROGRAMADO" | "EN CURSO" | "FINALIZADO";
 function getSimulacroStatus(
   fechaInicioIso: string,
   duracionMinutos: number,
-  nowMs: number
+  nowMs: number,
+  modalidad?: "presencial" | "virtual" | null
 ): SimulacroStatus {
   const startMs = new Date(fechaInicioIso).getTime();
   const endMs = startMs + duracionMinutos * 60_000;
   if (nowMs < startMs) return "PROGRAMADO";
+  if (modalidad === "virtual") return "EN CURSO";
   if (nowMs <= endMs) return "EN CURSO";
   return "FINALIZADO";
 }
@@ -171,8 +173,10 @@ export default function AdminDashboardPage() {
     superadminEmail && userEmail && userEmail.toLowerCase() === superadminEmail
   );
 
-  const loadSimulacros = useCallback(async () => {
-    setIsLoading(true);
+  const loadSimulacros = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     setErrorMessage(null);
     try {
       const supabase = createClient();
@@ -232,7 +236,9 @@ export default function AdminDashboardPage() {
         err instanceof Error ? err.message : "Error de conexión con Supabase.";
       setErrorMessage(msg);
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, [refreshConfig]);
 
@@ -247,6 +253,42 @@ export default function AdminDashboardPage() {
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
+    };
+  }, [loadSimulacros]);
+
+  // Suscripción Realtime a entregas_alumnos y simulacros
+  useEffect(() => {
+    const supabase = createClient();
+    let refreshTimer: number | null = null;
+
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) {
+        window.clearTimeout(refreshTimer);
+      }
+      refreshTimer = window.setTimeout(() => {
+        void loadSimulacros(true);
+      }, 400);
+    };
+
+    const channel = supabase
+      .channel("admin-dashboard-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "simulacros" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "entregas_alumnos" },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (refreshTimer !== null) {
+        window.clearTimeout(refreshTimer);
+      }
+      void supabase.removeChannel(channel);
     };
   }, [loadSimulacros]);
 
@@ -654,7 +696,12 @@ export default function AdminDashboardPage() {
     let totalEvaluaciones = 0;
 
     for (const s of simulacros) {
-      const status = getSimulacroStatus(s.fecha_inicio, s.duracion_minutos, nowMs);
+      const status = getSimulacroStatus(
+        s.fecha_inicio,
+        s.duracion_minutos,
+        nowMs,
+        s.modalidad
+      );
       if (status === "EN CURSO") {
         enCursoCount += 1;
         activosYProgramados += 1;
@@ -1064,7 +1111,8 @@ export default function AdminDashboardPage() {
                 const status = getSimulacroStatus(
                   simulacro.fecha_inicio,
                   simulacro.duracion_minutos,
-                  nowMs
+                  nowMs,
+                  simulacro.modalidad
                 );
                 const isEditing = editingId === simulacro.id;
                 const isConfirmingDelete = confirmDeleteId === simulacro.id;

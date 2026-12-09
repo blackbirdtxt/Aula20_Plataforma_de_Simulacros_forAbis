@@ -68,6 +68,8 @@ export type CarpetaSimulacroInsert = {
 
 export type CarpetaSimulacroUpdate = Partial<CarpetaSimulacroInsert>;
 
+export type ModalidadSimulacro = "presencial" | "virtual";
+
 export type Simulacro = {
   id: string;
   titulo: string;
@@ -75,6 +77,7 @@ export type Simulacro = {
   area: string | null;
   fecha_inicio: string;
   duracion_minutos: number;
+  modalidad?: ModalidadSimulacro | null;
   restringir_padron: boolean;
   mostrar_resultados_alumno: boolean;
   tutor_id?: string | null;
@@ -90,6 +93,7 @@ export type SimulacroInsert = {
   area?: string | null;
   fecha_inicio: string;
   duracion_minutos?: number;
+  modalidad?: ModalidadSimulacro | null;
   restringir_padron?: boolean;
   mostrar_resultados_alumno?: boolean;
   tutor_id?: string | null;
@@ -179,6 +183,8 @@ export type EntregaAlumno = {
   total_malas: number;
   total_blancos: number;
   reinicios_antitrampa: number;
+  ingreso_tardio?: boolean | null;
+  minutos_retraso?: number | null;
   enviado_at: string;
 };
 
@@ -195,6 +201,8 @@ export type EntregaAlumnoInsert = {
   total_malas?: number;
   total_blancos?: number;
   reinicios_antitrampa?: number;
+  ingreso_tardio?: boolean | null;
+  minutos_retraso?: number | null;
   enviado_at?: string;
 };
 

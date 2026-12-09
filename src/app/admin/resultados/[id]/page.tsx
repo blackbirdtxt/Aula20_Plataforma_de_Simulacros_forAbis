@@ -217,6 +217,84 @@ function AdminResultadosContent() {
     return () => window.clearTimeout(initTimer);
   }, [loadResultados]);
 
+  // Suscripción Realtime a entregas_alumnos y simulacros
+  useEffect(() => {
+    if (!simulacroId) return;
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`admin-resultados-live-${simulacroId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "entregas_alumnos",
+          filter: `simulacro_id=eq.${simulacroId}`,
+        },
+        (payload) => {
+          const inserted = payload.new as EntregaAlumno;
+          if (!inserted?.id) return;
+          setEntregas((prev) => {
+            if (prev.some((e) => e.id === inserted.id)) {
+              return prev.map((e) => (e.id === inserted.id ? inserted : e));
+            }
+            return [inserted, ...prev];
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "entregas_alumnos",
+          filter: `simulacro_id=eq.${simulacroId}`,
+        },
+        (payload) => {
+          const updated = payload.new as EntregaAlumno;
+          if (!updated?.id) return;
+          setEntregas((prev) =>
+            prev.map((e) => (e.id === updated.id ? updated : e))
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "entregas_alumnos",
+          filter: `simulacro_id=eq.${simulacroId}`,
+        },
+        (payload) => {
+          const deletedId = (payload.old as { id?: string } | null)?.id;
+          if (!deletedId) return;
+          setEntregas((prev) => prev.filter((e) => e.id !== deletedId));
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "simulacros",
+          filter: `id=eq.${simulacroId}`,
+        },
+        (payload) => {
+          const updatedSim = payload.new as Simulacro;
+          if (updatedSim?.id) {
+            setSimulacro(updatedSim);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [simulacroId]);
+
   const rankedList = useMemo(() => rankEntregas(entregas), [entregas]);
 
   const isMultiBloque = useMemo(
@@ -1271,6 +1349,11 @@ function AdminResultadosContent() {
                           <p className="mt-1 font-bold text-slate-900 break-words">
                             {entrega.nombre_completo}
                           </p>
+                          {entrega.ingreso_tardio ? (
+                            <span className="mt-1 inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                              A deshora (+{entrega.minutos_retraso ?? 0} min)
+                            </span>
+                          ) : null}
                           <p className="text-xs text-slate-600 break-words">
                             {entrega.dni_codigo} · {entrega.aula_turno}
                           </p>
@@ -1534,7 +1617,12 @@ function AdminResultadosContent() {
                             #{puesto}
                           </td>
                           <td className="px-3 py-3 font-semibold text-slate-900 break-words">
-                            {entrega.nombre_completo}
+                            <div>{entrega.nombre_completo}</div>
+                            {entrega.ingreso_tardio ? (
+                              <span className="mt-1 inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                A deshora (+{entrega.minutos_retraso ?? 0} min)
+                              </span>
+                            ) : null}
                           </td>
                           <td className="px-3 py-3 font-mono text-xs text-slate-700">
                             {entrega.dni_codigo}

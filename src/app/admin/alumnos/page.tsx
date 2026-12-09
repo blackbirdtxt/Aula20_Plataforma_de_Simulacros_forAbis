@@ -312,8 +312,10 @@ export default function AlumnosEvolucionPage() {
     null
   );
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     setErrorMessage(null);
     try {
       const supabase = createClient();
@@ -478,7 +480,9 @@ export default function AlumnosEvolucionPage() {
         err instanceof Error ? err.message : "Error cargando alumnos."
       );
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -487,6 +491,42 @@ export default function AlumnosEvolucionPage() {
       void loadData();
     }, 0);
     return () => window.clearTimeout(timer);
+  }, [loadData]);
+
+  // Suscripción Realtime a entregas_alumnos y simulacros
+  useEffect(() => {
+    const supabase = createClient();
+    let refreshTimer: number | null = null;
+
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) {
+        window.clearTimeout(refreshTimer);
+      }
+      refreshTimer = window.setTimeout(() => {
+        void loadData(true);
+      }, 450);
+    };
+
+    const channel = supabase
+      .channel("admin-alumnos-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "entregas_alumnos" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "simulacros" },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (refreshTimer !== null) {
+        window.clearTimeout(refreshTimer);
+      }
+      void supabase.removeChannel(channel);
+    };
   }, [loadData]);
 
   const filteredStudents = useMemo(() => {

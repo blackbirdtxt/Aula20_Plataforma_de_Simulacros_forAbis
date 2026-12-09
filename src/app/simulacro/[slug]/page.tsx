@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
   AlertCircle,
@@ -54,6 +54,13 @@ function SimulacroStudentFlow() {
   const [student, setStudent] = useState<AuthenticatedStudent | null>(null);
   const [submittedResult, setSubmittedResult] =
     useState<ScoreCalculationResult | null>(null);
+  const [examUpdatedNotice, setExamUpdatedNotice] = useState(false);
+  const stageRef = useRef<StudentStage>(stage);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    stageRef.current = stage;
+  }, [stage]);
 
   const loadSimulacroData = useCallback(async () => {
     if (!slug) {
@@ -119,8 +126,9 @@ function SimulacroStudentFlow() {
       const endMs =
         new Date(simData.fecha_inicio).getTime() +
         simData.duracion_minutos * 60_000;
+      const isVirtual = simData.modalidad === "virtual";
 
-      if (Date.now() > endMs) {
+      if (!isVirtual && Date.now() > endMs) {
         setStage("closed");
       } else {
         setStage("login");
@@ -134,6 +142,104 @@ function SimulacroStudentFlow() {
       setStage("error");
     }
   }, [slug, refreshConfig]);
+
+  const refreshSimulacroSilently = useCallback(async (simId: string) => {
+    try {
+      const supabase = createClient();
+      const [
+        { data: simData },
+        { data: bloquesData },
+        { data: preguntasData },
+      ] = await Promise.all([
+        supabase.from("simulacros").select("*").eq("id", simId).maybeSingle(),
+        supabase
+          .from("bloques")
+          .select("*")
+          .eq("simulacro_id", simId)
+          .order("orden", { ascending: true }),
+        supabase
+          .from("preguntas")
+          .select("*")
+          .eq("simulacro_id", simId)
+          .order("numero_pregunta", { ascending: true }),
+      ]);
+
+      if (simData) {
+        setSimulacro(simData);
+      }
+      if (bloquesData) {
+        setBloques(bloquesData);
+      }
+      if (preguntasData) {
+        setPreguntas(preguntasData);
+      }
+
+      if (stageRef.current === "exam" || stageRef.current === "waiting") {
+        setExamUpdatedNotice(true);
+        if (noticeTimerRef.current !== null) {
+          window.clearTimeout(noticeTimerRef.current);
+        }
+        noticeTimerRef.current = window.setTimeout(() => {
+          setExamUpdatedNotice(false);
+        }, 6000);
+      }
+    } catch {
+      // Silencioso para no interrumpir al alumno si hay microcorte
+    }
+  }, []);
+
+  useEffect(() => {
+    const simId = simulacro?.id;
+    if (!simId) return;
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`simulacro-live-${simId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "simulacros",
+          filter: `id=eq.${simId}`,
+        },
+        () => {
+          void refreshSimulacroSilently(simId);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "bloques",
+          filter: `simulacro_id=eq.${simId}`,
+        },
+        () => {
+          void refreshSimulacroSilently(simId);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "preguntas",
+          filter: `simulacro_id=eq.${simId}`,
+        },
+        () => {
+          void refreshSimulacroSilently(simId);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      void supabase.removeChannel(channel);
+    };
+  }, [simulacro?.id, refreshSimulacroSilently]);
 
   useEffect(() => {
     const initTimer = window.setTimeout(() => {
@@ -152,7 +258,9 @@ function SimulacroStudentFlow() {
     const now = Date.now();
     const startMs = new Date(simulacro.fecha_inicio).getTime();
     const endMs = startMs + simulacro.duracion_minutos * 60_000;
-    if (now > endMs) {
+    const isVirtual = simulacro.modalidad === "virtual";
+
+    if (!isVirtual && now > endMs) {
       setStage("closed");
       return;
     }
@@ -165,6 +273,8 @@ function SimulacroStudentFlow() {
     async (payload: {
       respuestas: RespuestasAlumno;
       reinicios_antitrampa: number;
+      ingreso_tardio?: boolean;
+      minutos_retraso?: number;
     }): Promise<{ ok: boolean; errorMessage?: string; fatal?: boolean }> => {
       if (!simulacro || !student) {
         return {
@@ -208,21 +318,40 @@ function SimulacroStudentFlow() {
           respuestas: payload.respuestas,
         });
 
-        const { error: insertError } = await supabase
+        const baseInsert = {
+          simulacro_id: simulacro.id,
+          dni_codigo: student.dni_codigo,
+          nombre_completo: student.nombre_completo,
+          aula_turno: student.aula_turno,
+          respuestas: payload.respuestas,
+          detalle_bloques: scoreResult.detalle_bloques,
+          puntaje_total: scoreResult.puntaje_total,
+          total_buenas: scoreResult.total_buenas,
+          total_malas: scoreResult.total_malas,
+          total_blancos: scoreResult.total_blancos,
+          reinicios_antitrampa: payload.reinicios_antitrampa,
+        };
+
+        let { error: insertError } = await supabase
           .from("entregas_alumnos")
           .insert({
-            simulacro_id: simulacro.id,
-            dni_codigo: student.dni_codigo,
-            nombre_completo: student.nombre_completo,
-            aula_turno: student.aula_turno,
-            respuestas: payload.respuestas,
-            detalle_bloques: scoreResult.detalle_bloques,
-            puntaje_total: scoreResult.puntaje_total,
-            total_buenas: scoreResult.total_buenas,
-            total_malas: scoreResult.total_malas,
-            total_blancos: scoreResult.total_blancos,
-            reinicios_antitrampa: payload.reinicios_antitrampa,
+            ...baseInsert,
+            ingreso_tardio: Boolean(payload.ingreso_tardio),
+            minutos_retraso: payload.minutos_retraso ?? 0,
           });
+
+        if (
+          insertError &&
+          (insertError.code === "PGRST204" ||
+            insertError.code === "42703" ||
+            insertError.message.includes("ingreso_tardio") ||
+            insertError.message.includes("minutos_retraso"))
+        ) {
+          const fallbackRes = await supabase
+            .from("entregas_alumnos")
+            .insert(baseInsert);
+          insertError = fallbackRes.error;
+        }
 
         if (insertError) {
           if (insertError.code === "23505") {
@@ -256,7 +385,11 @@ function SimulacroStudentFlow() {
 
   return (
     <div className="min-h-[100dvh] w-full bg-slate-200/70 dark:bg-slate-950">
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-app-bg text-app-text shadow-sm">
+      <div
+        className={`mx-auto flex min-h-[100dvh] w-full flex-col bg-app-bg text-app-text shadow-sm ${
+          stage === "exam" ? "max-w-5xl" : "max-w-md"
+        }`}
+      >
         {stage !== "exam" ? (
           <div className="flex items-center justify-between border-b border-slate-200 bg-app-surface/90 px-4 py-2.5 dark:border-slate-800">
             <span className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -348,6 +481,8 @@ function SimulacroStudentFlow() {
             bloques={bloques}
             preguntas={preguntas}
             student={student}
+            examUpdatedNotice={examUpdatedNotice}
+            onDismissExamUpdatedNotice={() => setExamUpdatedNotice(false)}
             onSubmitExam={handleSubmitExam}
           />
         ) : null}
