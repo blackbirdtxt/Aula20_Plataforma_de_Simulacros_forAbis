@@ -15,6 +15,7 @@ import {
   MessageSquarePlus,
   Palette,
   PlusCircle,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -163,6 +164,12 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       label: "Nuevo Simulacro",
       icon: PlusCircle,
       active: pathname === "/admin/crear",
+    },
+    {
+      href: "/admin/alumnos",
+      label: "Alumnos y Evolución",
+      icon: Users,
+      active: pathname === "/admin/alumnos" || pathname.startsWith("/admin/alumnos/"),
     },
     {
       href: "/admin/personalizacion",

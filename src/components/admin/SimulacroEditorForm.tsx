@@ -35,7 +35,7 @@ import {
   isActitudinalQuestion,
 } from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
-import type { Bloque, Pregunta } from "@/types/database";
+import type { Bloque, CarpetaSimulacro, Pregunta } from "@/types/database";
 
 type EditableBloqueDraft = BloqueDraft & {
   persistedId?: string;
@@ -110,6 +110,9 @@ export function SimulacroEditorForm({
   const [duracionMinutos, setDuracionMinutos] = useState("180");
   const [restringirPadron, setRestringirPadron] = useState(false);
   const [mostrarResultadosAlumno, setMostrarResultadosAlumno] = useState(false);
+  const [carpetaId, setCarpetaId] = useState("");
+  const [salon, setSalon] = useState("");
+  const [carpetas, setCarpetas] = useState<CarpetaSimulacro[]>([]);
 
   const [selectedTemplateId, setSelectedTemplateId] =
     useState<SimulacroTemplateId>("personalizado");
@@ -134,6 +137,33 @@ export function SimulacroEditorForm({
       return () => window.clearTimeout(timer);
     }
   }, [isEditMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCarpetas() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user?.id || cancelled) return;
+        const { data } = await supabase
+          .from("carpetas_simulacros")
+          .select("*")
+          .eq("tutor_id", user.id)
+          .order("nombre", { ascending: true });
+        if (!cancelled && data) {
+          setCarpetas(data);
+        }
+      } catch {
+        // Opcional: si no hay carpetas o tabla aún, continúa sin bloquear
+      }
+    }
+    void loadCarpetas();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadExistingSimulacro = useCallback(async () => {
     if (!isEditMode || !simulacroId) return;
@@ -293,6 +323,8 @@ export function SimulacroEditorForm({
       setDuracionMinutos(String(simData.duracion_minutos));
       setRestringirPadron(Boolean(simData.restringir_padron));
       setMostrarResultadosAlumno(Boolean(simData.mostrar_resultados_alumno));
+      setCarpetaId(simData.carpeta_id ?? "");
+      setSalon(simData.salon ?? "");
       setBloques(
         mappedBloques.length > 0 ? mappedBloques : createInitialBlocks()
       );
@@ -557,6 +589,8 @@ export function SimulacroEditorForm({
           duracion_minutos: validated.parsedDuration,
           restringir_padron: restringirPadron,
           mostrar_resultados_alumno: mostrarResultadosAlumno,
+          carpeta_id: carpetaId || null,
+          salon: salon.trim() || null,
         })
         .eq("id", simulacroId);
 
@@ -816,6 +850,8 @@ export function SimulacroEditorForm({
           duracion_minutos: validated.parsedDuration,
           restringir_padron: restringirPadron,
           mostrar_resultados_alumno: mostrarResultadosAlumno,
+          carpeta_id: carpetaId || null,
+          salon: salon.trim() || null,
           tutor_id: user?.id ?? null,
         })
         .select("*")
@@ -1123,6 +1159,45 @@ export function SimulacroEditorForm({
                   required
                   value={duracionMinutos}
                   onChange={(event) => setDuracionMinutos(event.target.value)}
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sim-carpeta"
+                  className="mb-1 block text-sm font-semibold text-slate-800"
+                >
+                  Carpeta / Ciclo (Opcional)
+                </label>
+                <select
+                  id="sim-carpeta"
+                  value={carpetaId}
+                  onChange={(event) => setCarpetaId(event.target.value)}
+                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+                >
+                  <option value="">Sin carpeta</option>
+                  {carpetas.map((carpeta) => (
+                    <option key={carpeta.id} value={carpeta.id}>
+                      {carpeta.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sim-salon"
+                  className="mb-1 block text-sm font-semibold text-slate-800"
+                >
+                  Salón / Aula (Opcional)
+                </label>
+                <input
+                  id="sim-salon"
+                  type="text"
+                  value={salon}
+                  onChange={(event) => setSalon(event.target.value)}
+                  placeholder="Ej. Salón A, Turno Mañana"
                   className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
                 />
               </div>

@@ -670,3 +670,235 @@ export function exportResultsToPdf(params: {
   );
   doc.save(fileName);
 }
+
+export type StudentReportExamRow = {
+  fechaIso: string;
+  simulacroTitulo: string;
+  carpetaNombre: string;
+  salonNombre: string;
+  buenas: number;
+  malas: number;
+  blancos: number;
+  puntaje: number;
+};
+
+export function exportStudentReportToPdf(params: {
+  studentName: string;
+  studentDni: string;
+  salones: string[];
+  ciclos: string[];
+  promedio: number;
+  puntajeMaximo: number;
+  exams: StudentReportExamRow[];
+  platformConfig?: Pick<PlatformConfig, "nombre_marca" | "subtitulo_marca">;
+}): void {
+  const {
+    studentName,
+    studentDni,
+    salones,
+    ciclos,
+    promedio,
+    puntajeMaximo,
+    exams,
+    platformConfig,
+  } = params;
+
+  const brandName =
+    platformConfig?.nombre_marca?.trim() ||
+    DEFAULT_PLATFORM_CONFIG.nombre_marca;
+  const brandSubtitle =
+    platformConfig?.subtitulo_marca?.trim() ||
+    DEFAULT_PLATFORM_CONFIG.subtitulo_marca;
+
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Cabecera de marca
+  doc.setFillColor(67, 56, 202);
+  doc.rect(0, 0, pageWidth, 24, "F");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(255, 255, 255);
+  doc.text(brandName.toUpperCase(), 14, 11);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.text(
+    `BOLETA DE EVOLUCIÓN ACADÉMICA — ${brandSubtitle}`,
+    14,
+    18
+  );
+
+  // Datos del alumno
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.text(`Alumno: ${studentName}`, 14, 34);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    `DNI / Código: ${studentDni || "No registrado"}   |   Salón: ${
+      salones.length > 0 ? salones.join(", ") : "General"
+    }`,
+    14,
+    40
+  );
+  doc.text(
+    `Ciclo / Carpeta: ${
+      ciclos.length > 0 ? ciclos.join(", ") : "Sin carpeta"
+    }   |   Evaluaciones: ${exams.length}`,
+    14,
+    46
+  );
+  doc.text(
+    `Promedio General: ${promedio.toFixed(2)} pts   |   Puntaje Máximo: ${puntajeMaximo.toFixed(
+      2
+    )} pts`,
+    14,
+    52
+  );
+
+  let nextSectionY = 60;
+
+  // Curva de evolución en vector (si hay al menos 1 examen)
+  if (exams.length > 0) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(30, 27, 75);
+    doc.text("Curva de Evolución de Puntajes", 14, nextSectionY);
+
+    const chartX = 22;
+    const chartY = nextSectionY + 5;
+    const chartW = pageWidth - 36;
+    const chartH = 44;
+
+    doc.setDrawColor(226, 232, 240);
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(14, chartY - 2, pageWidth - 28, chartH + 14, 2, 2, "FD");
+
+    const scores = exams.map((e) => e.puntaje);
+    const minScore = Math.min(...scores, 0);
+    const maxScore = Math.max(...scores, minScore + 10);
+    const range = maxScore - minScore || 1;
+
+    // Líneas guía horizontales
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    for (let i = 0; i <= 2; i += 1) {
+      const gy = chartY + (chartH * i) / 2;
+      doc.line(chartX, gy, chartX + chartW, gy);
+      const labelVal = maxScore - (range * i) / 2;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(100, 116, 139);
+      doc.text(labelVal.toFixed(0), 15, gy + 1.5);
+    }
+
+    const points = exams.map((exam, idx) => {
+      const px =
+        exams.length === 1
+          ? chartX + chartW / 2
+          : chartX + (idx / (exams.length - 1)) * chartW;
+      const py =
+        chartY + chartH - ((exam.puntaje - minScore) / range) * (chartH - 6) - 3;
+      return { x: px, y: py, exam };
+    });
+
+    // Línea de evolución
+    doc.setDrawColor(67, 56, 202);
+    doc.setLineWidth(0.8);
+    for (let i = 0; i < points.length - 1; i += 1) {
+      doc.line(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y);
+    }
+
+    // Puntos y etiquetas
+    for (const pt of points) {
+      doc.setFillColor(67, 56, 202);
+      doc.circle(pt.x, pt.y, 1.4, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(30, 27, 75);
+      doc.text(pt.exam.puntaje.toFixed(1), pt.x, pt.y - 2.5, {
+        align: "center",
+      });
+
+      const shortDate = new Date(pt.exam.fechaIso);
+      const dateStr = Number.isNaN(shortDate.getTime())
+        ? ""
+        : new Intl.DateTimeFormat("es-PE", {
+            day: "2-digit",
+            month: "2-digit",
+          }).format(shortDate);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(dateStr, pt.x, chartY + chartH + 7, { align: "center" });
+    }
+
+    nextSectionY = chartY + chartH + 18;
+  }
+
+  // Tabla cronológica
+  autoTable(doc, {
+    startY: nextSectionY,
+    head: [
+      [
+        "Fecha",
+        "Simulacro",
+        "Carpeta / Ciclo",
+        "Salón",
+        "Buenas",
+        "Malas",
+        "Blancos",
+        "Puntaje",
+      ],
+    ],
+    body: exams.map((e) => [
+      formatDateTimeExport(e.fechaIso),
+      e.simulacroTitulo,
+      e.carpetaNombre,
+      e.salonNombre,
+      String(e.buenas),
+      String(e.malas),
+      String(e.blancos),
+      e.puntaje.toFixed(2),
+    ]),
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.2,
+      overflow: "linebreak",
+    },
+    headStyles: {
+      fillColor: [67, 56, 202],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    didDrawPage: (data) => {
+      const pageCount = doc.getNumberOfPages();
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Generado por ${brandName} — Página ${data.pageNumber} de ${pageCount}`,
+        14,
+        doc.internal.pageSize.getHeight() - 8
+      );
+    },
+  });
+
+  const fileName = buildSafeFileName(
+    studentDni ? `${studentName}-${studentDni}` : studentName,
+    "boleta-evolucion.pdf"
+  );
+  doc.save(fileName);
+}

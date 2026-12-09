@@ -50,6 +50,24 @@ export type DetalleBloqueEntrega = {
   cursos?: DetalleCursoEntrega[];
 };
 
+export type CarpetaSimulacro = {
+  id: string;
+  tutor_id: string;
+  nombre: string;
+  color: string;
+  created_at?: string;
+};
+
+export type CarpetaSimulacroInsert = {
+  id?: string;
+  tutor_id: string;
+  nombre: string;
+  color?: string;
+  created_at?: string;
+};
+
+export type CarpetaSimulacroUpdate = Partial<CarpetaSimulacroInsert>;
+
 export type Simulacro = {
   id: string;
   titulo: string;
@@ -60,6 +78,8 @@ export type Simulacro = {
   restringir_padron: boolean;
   mostrar_resultados_alumno: boolean;
   tutor_id?: string | null;
+  carpeta_id?: string | null;
+  salon?: string | null;
   created_at: string;
 };
 
@@ -73,6 +93,8 @@ export type SimulacroInsert = {
   restringir_padron?: boolean;
   mostrar_resultados_alumno?: boolean;
   tutor_id?: string | null;
+  carpeta_id?: string | null;
+  salon?: string | null;
   created_at?: string;
 };
 
@@ -283,6 +305,12 @@ export type AvisoGlobalUpdate = Partial<AvisoGlobalInsert>;
 export type Database = {
   public: {
     Tables: {
+      carpetas_simulacros: {
+        Row: CarpetaSimulacro;
+        Insert: CarpetaSimulacroInsert;
+        Update: CarpetaSimulacroUpdate;
+        Relationships: [];
+      };
       simulacros: {
         Row: Simulacro;
         Insert: SimulacroInsert;

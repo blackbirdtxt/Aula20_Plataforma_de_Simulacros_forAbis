@@ -6,11 +6,14 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   BarChart3,
+  Calendar,
   CalendarClock,
   Check,
   Clock,
   Copy,
   FileEdit,
+  Folder,
+  FolderPlus,
   GraduationCap,
   Layers,
   LogOut,
@@ -19,6 +22,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -30,7 +34,25 @@ import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
 import { ensureTutorConfigRow } from "@/lib/platformConfig";
 import { createClient } from "@/lib/supabase/client";
-import type { AvisoGlobal, Simulacro } from "@/types/database";
+import type { AvisoGlobal, CarpetaSimulacro, Simulacro } from "@/types/database";
+
+const FOLDER_COLORS = [
+  { label: "Índigo", value: "#4338ca" },
+  { label: "Esmeralda", value: "#059669" },
+  { label: "Ámbar", value: "#d97706" },
+  { label: "Rosa", value: "#e11d48" },
+  { label: "Cielo", value: "#0284c7" },
+  { label: "Violeta", value: "#7c3aed" },
+];
+
+function toLocalDateKey(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}`;
+}
 
 type SimulacroWithStats = Simulacro & {
   entregas_alumnos?: Array<{ count: number }>;
@@ -119,7 +141,29 @@ export default function AdminDashboardPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
   const [avisosActivos, setAvisosActivos] = useState<AvisoGlobal[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  // Carpetas estilo Classroom
+  const [carpetas, setCarpetas] = useState<CarpetaSimulacro[]>([]);
+  const [selectedFolderFilter, setSelectedFolderFilter] =
+    useState<string>("all");
+  const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [newFolderColor, setNewFolderColor] = useState(FOLDER_COLORS[0].value);
+  const [folderToDelete, setFolderToDelete] =
+    useState<CarpetaSimulacro | null>(null);
+  const [folderActionStatus, setFolderActionStatus] = useState<{
+    message: string;
+  } | null>(null);
+  const [movingFolderSimId, setMovingFolderSimId] = useState<string | null>(
+    null
+  );
+
+  // Indexador instantáneo en memoria
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedSalonFilter, setSelectedSalonFilter] = useState("all");
+  const [selectedDateFilter, setSelectedDateFilter] = useState("");
 
   const superadminEmail =
     process.env.NEXT_PUBLIC_SUPERADMIN_EMAIL?.trim().toLowerCase() ?? "";
@@ -136,6 +180,7 @@ export default function AdminDashboardPage() {
         data: { user },
       } = await supabase.auth.getUser();
 
+      setUserId(user?.id ?? null);
       setUserEmail(user?.email ?? null);
 
       if (user?.id) {
@@ -152,14 +197,24 @@ export default function AdminDashboardPage() {
         query = query.or(`tutor_id.eq.${user.id},tutor_id.is.null`);
       }
 
-      const [{ data, error }, { data: avisosData }] = await Promise.all([
-        query,
-        supabase
-          .from("avisos_globales")
-          .select("*")
-          .eq("activo", true)
-          .order("created_at", { ascending: false }),
-      ]);
+      const carpetasPromise = user?.id
+        ? supabase
+            .from("carpetas_simulacros")
+            .select("*")
+            .eq("tutor_id", user.id)
+            .order("nombre", { ascending: true })
+        : Promise.resolve({ data: [] as CarpetaSimulacro[], error: null });
+
+      const [{ data, error }, { data: avisosData }, carpetasRes] =
+        await Promise.all([
+          query,
+          supabase
+            .from("avisos_globales")
+            .select("*")
+            .eq("activo", true)
+            .order("created_at", { ascending: false }),
+          carpetasPromise,
+        ]);
 
       if (error) {
         setErrorMessage(`Error cargando simulacros: ${error.message}`);
@@ -168,6 +223,9 @@ export default function AdminDashboardPage() {
 
       setSimulacros(data ?? []);
       setAvisosActivos(avisosData ?? []);
+      if (!carpetasRes.error && carpetasRes.data) {
+        setCarpetas(carpetasRes.data);
+      }
       setNowMs(Date.now());
     } catch (err) {
       const msg =
@@ -365,6 +423,230 @@ export default function AdminDashboardPage() {
       router.refresh();
     }
   }
+
+  async function handleCreateFolder(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmedName = newFolderName.trim();
+    if (!trimmedName) {
+      setErrorMessage("Ingresa un nombre para la carpeta.");
+      return;
+    }
+    if (!userId) {
+      setErrorMessage("No se detectó la sesión del tutor.");
+      return;
+    }
+
+    setShowCreateFolderModal(false);
+    setErrorMessage(null);
+    setFolderActionStatus({ message: `Creando carpeta ${trimmedName}...` });
+    const startedAt = Date.now();
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("carpetas_simulacros")
+        .insert({
+          tutor_id: userId,
+          nombre: trimmedName,
+          color: newFolderColor,
+        })
+        .select("*")
+        .single();
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 720) {
+        await new Promise((resolve) => setTimeout(resolve, 720 - elapsed));
+      }
+
+      if (error) {
+        setErrorMessage(`No se pudo crear la carpeta: ${error.message}`);
+        return;
+      }
+
+      if (data) {
+        setCarpetas((prev) =>
+          [...prev, data].sort((a, b) => a.nombre.localeCompare(b.nombre))
+        );
+        setSelectedFolderFilter(data.id);
+      }
+      setNewFolderName("");
+      setNewFolderColor(FOLDER_COLORS[0].value);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Error creando carpeta."
+      );
+    } finally {
+      setFolderActionStatus(null);
+    }
+  }
+
+  async function handleConfirmDeleteFolder() {
+    if (!folderToDelete) return;
+    const targetFolder = folderToDelete;
+    setFolderToDelete(null);
+    setErrorMessage(null);
+    setFolderActionStatus({
+      message: `Eliminando carpeta ${targetFolder.nombre}...`,
+    });
+    const startedAt = Date.now();
+
+    try {
+      const supabase = createClient();
+      await supabase
+        .from("simulacros")
+        .update({ carpeta_id: null })
+        .eq("carpeta_id", targetFolder.id);
+
+      const { error } = await supabase
+        .from("carpetas_simulacros")
+        .delete()
+        .eq("id", targetFolder.id);
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 720) {
+        await new Promise((resolve) => setTimeout(resolve, 720 - elapsed));
+      }
+
+      if (error) {
+        setErrorMessage(`No se pudo eliminar la carpeta: ${error.message}`);
+        return;
+      }
+
+      setCarpetas((prev) => prev.filter((c) => c.id !== targetFolder.id));
+      setSimulacros((prev) =>
+        prev.map((s) =>
+          s.carpeta_id === targetFolder.id ? { ...s, carpeta_id: null } : s
+        )
+      );
+      if (selectedFolderFilter === targetFolder.id) {
+        setSelectedFolderFilter("all");
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Error eliminando carpeta."
+      );
+    } finally {
+      setFolderActionStatus(null);
+    }
+  }
+
+  async function handleMoveSimulacroToFolder(
+    simulacroId: string,
+    nextCarpetaId: string
+  ) {
+    const normalizedFolderId = nextCarpetaId || null;
+    setMovingFolderSimId(simulacroId);
+    setErrorMessage(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("simulacros")
+        .update({ carpeta_id: normalizedFolderId })
+        .eq("id", simulacroId);
+
+      if (error) {
+        setErrorMessage(
+          `No se pudo mover el simulacro de carpeta: ${error.message}`
+        );
+        return;
+      }
+
+      setSimulacros((prev) =>
+        prev.map((s) =>
+          s.id === simulacroId ? { ...s, carpeta_id: normalizedFolderId } : s
+        )
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Error moviendo simulacro."
+      );
+    } finally {
+      setMovingFolderSimId(null);
+    }
+  }
+
+  const folderMap = useMemo(() => {
+    const map = new Map<string, CarpetaSimulacro>();
+    for (const c of carpetas) {
+      map.set(c.id, c);
+    }
+    return map;
+  }, [carpetas]);
+
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    let sinCarpeta = 0;
+    for (const s of simulacros) {
+      if (s.carpeta_id && folderMap.has(s.carpeta_id)) {
+        counts.set(s.carpeta_id, (counts.get(s.carpeta_id) ?? 0) + 1);
+      } else {
+        sinCarpeta += 1;
+      }
+    }
+    return { counts, sinCarpeta };
+  }, [simulacros, folderMap]);
+
+  const availableSalones = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of simulacros) {
+      const trimmed = s.salon?.trim();
+      if (trimmed) set.add(trimmed);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [simulacros]);
+
+  const hasActiveFilters = Boolean(
+    selectedFolderFilter !== "all" ||
+      searchQuery.trim() ||
+      selectedSalonFilter !== "all" ||
+      selectedDateFilter
+  );
+
+  const filteredSimulacros = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return simulacros.filter((s) => {
+      const validFolderId =
+        s.carpeta_id && folderMap.has(s.carpeta_id) ? s.carpeta_id : null;
+
+      if (selectedFolderFilter === "none" && validFolderId !== null) {
+        return false;
+      }
+      if (
+        selectedFolderFilter !== "all" &&
+        selectedFolderFilter !== "none" &&
+        validFolderId !== selectedFolderFilter
+      ) {
+        return false;
+      }
+
+      if (selectedSalonFilter !== "all") {
+        if ((s.salon?.trim() ?? "") !== selectedSalonFilter) return false;
+      }
+
+      if (selectedDateFilter) {
+        if (toLocalDateKey(s.fecha_inicio) !== selectedDateFilter) return false;
+      }
+
+      if (q) {
+        const folderName = validFolderId
+          ? (folderMap.get(validFolderId)?.nombre.toLowerCase() ?? "")
+          : "";
+        const titleMatch = s.titulo.toLowerCase().includes(q);
+        const salonMatch = (s.salon ?? "").toLowerCase().includes(q);
+        const folderMatch = folderName.includes(q);
+        if (!titleMatch && !salonMatch && !folderMatch) return false;
+      }
+
+      return true;
+    });
+  }, [
+    simulacros,
+    folderMap,
+    selectedFolderFilter,
+    selectedSalonFilter,
+    selectedDateFilter,
+    searchQuery,
+  ]);
 
   const kpiSummary = useMemo(() => {
     let activosYProgramados = 0;
@@ -597,16 +879,200 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {simulacros.map((simulacro, index) => {
-              const status = getSimulacroStatus(
-                simulacro.fecha_inicio,
-                simulacro.duracion_minutos,
-                nowMs
-              );
-              const isEditing = editingId === simulacro.id;
-              const isConfirmingDelete = confirmDeleteId === simulacro.id;
-              const entregasCount = getEntregasCount(simulacro);
-              const scoringLabel = getScoringSystemLabel(simulacro.area);
+            {/* Barra de Carpetas estilo Google Classroom */}
+            <section
+              aria-label="Carpetas de simulacros"
+              className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedFolderFilter("all")}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-opacity ${
+                    selectedFolderFilter === "all"
+                      ? "border-brand bg-brand text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  }`}
+                >
+                  <Folder className="h-3.5 w-3.5" />
+                  <span>Todas</span>
+                  <span className="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
+                    {simulacros.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedFolderFilter("none")}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-opacity ${
+                    selectedFolderFilter === "none"
+                      ? "border-brand bg-brand text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  }`}
+                >
+                  <span>Sin carpeta</span>
+                  <span className="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
+                    {folderCounts.sinCarpeta}
+                  </span>
+                </button>
+
+                {carpetas.map((carpeta) => {
+                  const isActive = selectedFolderFilter === carpeta.id;
+                  const count = folderCounts.counts.get(carpeta.id) ?? 0;
+                  return (
+                    <div
+                      key={carpeta.id}
+                      className={`inline-flex min-h-[38px] items-center rounded-full border pl-3 pr-1.5 text-xs font-bold transition-opacity ${
+                        isActive
+                          ? "border-brand bg-brand text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFolderFilter(carpeta.id)}
+                        className="inline-flex items-center gap-1.5 py-1 pr-1.5"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/50"
+                          style={{ backgroundColor: carpeta.color || "#4338ca" }}
+                        />
+                        <span className="max-w-[140px] truncate">
+                          {carpeta.nombre}
+                        </span>
+                        <span className="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
+                          {count}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFolderToDelete(carpeta)}
+                        title={`Eliminar carpeta ${carpeta.nombre}`}
+                        aria-label={`Eliminar carpeta ${carpeta.nombre}`}
+                        className={`ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
+                          isActive
+                            ? "text-white/80 hover:bg-white/20 hover:text-white"
+                            : "text-slate-400 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-950/60 dark:hover:text-red-300"
+                        }`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewFolderName("");
+                    setNewFolderColor(FOLDER_COLORS[0].value);
+                    setShowCreateFolderModal(true);
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-dashed border-brand-border bg-brand-soft px-3.5 text-xs font-bold text-brand-soft-text transition-opacity hover:opacity-85"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                  <span>+ Nueva Carpeta</span>
+                </button>
+              </div>
+
+              {/* Indexador Instantáneo de Exámenes en memoria */}
+              <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-12 dark:border-slate-800">
+                <div className="relative sm:col-span-5">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar por título, carpeta o salón..."
+                    aria-label="Buscar simulacros"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 pr-3 pl-9 text-sm text-slate-900 focus:border-brand focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <select
+                    value={selectedSalonFilter}
+                    onChange={(e) => setSelectedSalonFilter(e.target.value)}
+                    aria-label="Filtrar por salón"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-900 focus:border-brand focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <option value="all">Todos los salones</option>
+                    {availableSalones.map((salonName) => (
+                      <option key={salonName} value={salonName}>
+                        {salonName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="relative sm:col-span-2">
+                  <Calendar className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400 sm:hidden" />
+                  <input
+                    type="date"
+                    value={selectedDateFilter}
+                    onChange={(e) => setSelectedDateFilter(e.target.value)}
+                    aria-label="Filtrar por fecha"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-900 focus:border-brand focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="flex items-center sm:col-span-2">
+                  {hasActiveFilters ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFolderFilter("all");
+                        setSearchQuery("");
+                        setSelectedSalonFilter("all");
+                        setSelectedDateFilter("");
+                      }}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Limpiar filtros</span>
+                    </button>
+                  ) : (
+                    <span className="w-full text-center font-mono text-xs text-slate-500 dark:text-slate-400">
+                      {filteredSimulacros.length}{" "}
+                      {filteredSimulacros.length === 1 ? "examen" : "exámenes"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {filteredSimulacros.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                  No se encontraron simulacros con los filtros actuales.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFolderFilter("all");
+                    setSearchQuery("");
+                    setSelectedSalonFilter("all");
+                    setSelectedDateFilter("");
+                  }}
+                  className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-hover"
+                >
+                  Limpiar filtros
+                </button>
+              </div>
+            ) : (
+              filteredSimulacros.map((simulacro, index) => {
+                const status = getSimulacroStatus(
+                  simulacro.fecha_inicio,
+                  simulacro.duracion_minutos,
+                  nowMs
+                );
+                const isEditing = editingId === simulacro.id;
+                const isConfirmingDelete = confirmDeleteId === simulacro.id;
+                const entregasCount = getEntregasCount(simulacro);
+                const scoringLabel = getScoringSystemLabel(simulacro.area);
+                const assignedFolder = simulacro.carpeta_id
+                  ? folderMap.get(simulacro.carpeta_id)
+                  : undefined;
 
               return (
                 <article
@@ -649,6 +1115,22 @@ export default function AdminDashboardPage() {
                           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             Con padrón
+                          </span>
+                        ) : null}
+
+                        {assignedFolder ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: assignedFolder.color }}
+                            />
+                            {assignedFolder.nombre}
+                          </span>
+                        ) : null}
+
+                        {simulacro.salon ? (
+                          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            Salón: {simulacro.salon}
                           </span>
                         ) : null}
                       </div>
@@ -754,6 +1236,31 @@ export default function AdminDashboardPage() {
                             </>
                           )}
                         </button>
+
+                        {carpetas.length > 0 ? (
+                          <select
+                            value={
+                              assignedFolder ? assignedFolder.id : ""
+                            }
+                            disabled={movingFolderSimId === simulacro.id}
+                            onChange={(e) =>
+                              void handleMoveSimulacroToFolder(
+                                simulacro.id,
+                                e.target.value
+                              )
+                            }
+                            aria-label={`Mover ${simulacro.titulo} a carpeta`}
+                            title="Mover a carpeta"
+                            className="min-h-[44px] max-w-[180px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-brand focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            <option value="">Mover a carpeta: Sin carpeta</option>
+                            {carpetas.map((carpeta) => (
+                              <option key={carpeta.id} value={carpeta.id}>
+                                {carpeta.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
                       </div>
 
                       <div className="flex items-center">
@@ -855,10 +1362,183 @@ export default function AdminDashboardPage() {
                   ) : null}
                 </article>
               );
-            })}
+            })
+            )}
           </div>
         )}
       </main>
+
+      {/* Modal: Crear Nueva Carpeta */}
+      {showCreateFolderModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-create-folder-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="modal-create-folder-title"
+                className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-slate-100"
+              >
+                <FolderPlus className="h-5 w-5 text-brand" />
+                <span>Nueva Carpeta</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateFolderModal(false)}
+                aria-label="Cerrar modal"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateFolder} className="mt-4 space-y-4">
+              <div>
+                <label
+                  htmlFor="new-folder-name"
+                  className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300"
+                >
+                  Nombre de la carpeta *
+                </label>
+                <input
+                  id="new-folder-name"
+                  type="text"
+                  required
+                  autoFocus
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  placeholder="Ej. CEPRE UNAC, Ciclo Regular"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <span className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Color identificador
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {FOLDER_COLORS.map((colorOption) => {
+                    const selected = newFolderColor === colorOption.value;
+                    return (
+                      <button
+                        key={colorOption.value}
+                        type="button"
+                        onClick={() => setNewFolderColor(colorOption.value)}
+                        title={colorOption.label}
+                        aria-label={colorOption.label}
+                        className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform ${
+                          selected
+                            ? "scale-110 border-slate-900 dark:border-white"
+                            : "border-transparent opacity-85 hover:opacity-100"
+                        }`}
+                        style={{ backgroundColor: colorOption.value }}
+                      >
+                        {selected ? (
+                          <Check className="h-4 w-4 text-white" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateFolderModal(false)}
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-hover"
+                >
+                  Crear carpeta
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal: Confirmación de Eliminación de Carpeta */}
+      {folderToDelete ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-delete-folder-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            <h2
+              id="modal-delete-folder-title"
+              className="text-base font-extrabold text-slate-900 dark:text-slate-100"
+            >
+              ¿Eliminar carpeta &ldquo;{folderToDelete.nombre}&rdquo;?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              Los exámenes dentro de esta carpeta{" "}
+              <strong className="text-slate-900 dark:text-white">
+                NO se borrarán
+              </strong>
+              ; pasarán automáticamente a{" "}
+              <strong className="text-slate-900 dark:text-white">
+                &ldquo;Sin carpeta&rdquo;
+              </strong>
+              .
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setFolderToDelete(null)}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteFolder()}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700"
+              >
+                Sí, eliminar carpeta
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Popup de Estado Obligatorio con puntos en ola */}
+      {folderActionStatus ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-7 py-6 text-center shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            <div className="mb-3 flex items-center gap-2">
+              <span
+                className="loading-wave-char h-3 w-3 rounded-full bg-brand"
+                style={{ animationDelay: "0ms" }}
+              />
+              <span
+                className="loading-wave-char h-3 w-3 rounded-full bg-brand"
+                style={{ animationDelay: "140ms" }}
+              />
+              <span
+                className="loading-wave-char h-3 w-3 rounded-full bg-brand"
+                style={{ animationDelay: "280ms" }}
+              />
+            </div>
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {folderActionStatus.message}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
