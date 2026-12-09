@@ -10,7 +10,7 @@ export type ParsedQuestionDraft = {
   enunciado: string;
   imagen_url: string | null;
   alternativas: AlternativasPregunta;
-  clave_correcta: ClaveAlternativa;
+  clave_correcta: ClaveAlternativa | null;
   bloque_temp_id: string;
 };
 
@@ -653,7 +653,7 @@ export function parseQuestionsFromLines(
         enunciado: qMatch[2].trim(),
         imagen_url: null,
         alternativas: baseAlts,
-        clave_correcta: "A",
+        clave_correcta: null,
         bloque_temp_id: defaultBloqueTempId,
       };
       activeAlt = null;

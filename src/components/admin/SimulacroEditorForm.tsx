@@ -317,7 +317,7 @@ export function SimulacroEditorForm({
               ? { _pesos_unac: { ...q.alternativas._pesos_unac } }
               : {}),
           },
-          clave_correcta: q.clave_correcta,
+          clave_correcta: q.clave_correcta ?? "A",
           bloque_temp_id: q.bloque_id,
         })
       );
@@ -523,7 +523,7 @@ export function SimulacroEditorForm({
           `Pregunta ${question.numero_pregunta} (ver gráfico adjunto)`,
         imagen_url: question.imagen_url,
         alternativas: cleanAlternativas,
-        clave_correcta: question.clave_correcta,
+        clave_correcta: question.clave_correcta ?? "A",
       };
     });
   }

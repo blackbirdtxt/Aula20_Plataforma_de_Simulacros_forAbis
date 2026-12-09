@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   memo,
@@ -54,9 +54,11 @@ interface QuestionEditorCardProps {
   index: number;
   isFirst: boolean;
   isLast: boolean;
+  isExpanded: boolean;
   bloques: BloqueDraft[];
   defaultBlockId: string;
   isUploadingImage: boolean;
+  onToggleExpand: (tempId: string) => void;
   onUpdateQuestion: (tempId: string, patch: Partial<ParsedQuestionDraft>) => void;
   onUpdateAlternative: (
     tempId: string,
@@ -83,9 +85,11 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
   index,
   isFirst,
   isLast,
+  isExpanded,
   bloques,
   defaultBlockId,
   isUploadingImage,
+  onToggleExpand,
   onUpdateQuestion,
   onUpdateAlternative,
   onToggleActitudinal,
@@ -102,275 +106,198 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
   const actitudinalScores = isActitudinal
     ? getActitudinalPuntajes(question.alternativas)
     : null;
+  const hasKey = question.clave_correcta != null;
+  const blockName =
+    bloques.find((b) => b.tempId === (selectedBlockValid ? question.bloque_temp_id : defaultBlockId))?.nombre ||
+    `Bloque ${question.numero_pregunta}`;
+  const preview = (question.enunciado || "").trim() || "(Sin enunciado)";
 
   return (
     <article
-      className={`exam-question-card rounded-xl border border-slate-200 bg-white p-4 shadow-xs ${
-        index < 8 ? "animate-fade-in-up" : ""
-      }`}
+      className={`exam-question-card rounded-xl border border-slate-200 bg-white shadow-xs ${index < 8 ? "animate-fade-in-up" : ""} ${isExpanded ? "p-4" : "px-3 py-2.5 sm:px-4"}`}
       style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
     >
-      <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-center">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-slate-700">N°</label>
-            <input
-              type="number"
-              min={1}
-              value={question.numero_pregunta}
-              onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10);
-                onUpdateQuestion(question.tempId, {
-                  numero_pregunta: Number.isFinite(parsed) ? parsed : 1,
-                });
-              }}
-              className="min-h-[48px] w-24 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold text-slate-900"
-            />
+            <span className={`inline-block h-2.5 w-2.5 rounded-full ${hasKey ? "bg-emerald-500" : "bg-amber-400"}`} aria-hidden="true" />
+            <span className="text-sm font-bold text-slate-900">#{question.numero_pregunta}</span>
           </div>
-
-          <select
-            value={selectedBlockValid ? question.bloque_temp_id : defaultBlockId}
-            onChange={(event) =>
-              onUpdateQuestion(question.tempId, {
-                bloque_temp_id: event.target.value,
-              })
-            }
-            className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-900"
-          >
-            {bloques.map((bloque) => (
-              <option key={bloque.tempId} value={bloque.tempId}>
-                {bloque.nombre || `Bloque ${bloque.orden}`}
-              </option>
-            ))}
-          </select>
-
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              list="preuniversitario-cursos-list"
-              value={question.alternativas._curso ?? ""}
-              onChange={(event) => {
-                const val = event.target.value;
-                const nextAlts = { ...question.alternativas };
-                if (val) {
-                  nextAlts._curso = val;
-                } else {
-                  delete nextAlts._curso;
-                }
-                onUpdateQuestion(question.tempId, {
-                  alternativas: nextAlts,
-                });
-              }}
-              placeholder="Curso (ej. ÁLGEBRA)"
-              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800"
-            />
-          </div>
-
-          <input
-            type="text"
-            value={question.origen_proceso}
-            onChange={(event) =>
-              onUpdateQuestion(question.tempId, {
-                origen_proceso: event.target.value,
-              })
-            }
-            placeholder="Origen (ej. CEPRE 2025-1)"
-            className="min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-800"
-          />
+          <span className="inline-flex max-w-[180px] items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 truncate">
+            {blockName}
+          </span>
+          <p className="min-w-0 flex-1 text-sm text-slate-600 truncate" title={preview}>
+            {preview}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onToggleActitudinal(question.tempId, !isActitudinal)}
-            className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
-              isActitudinal
-                ? "border-amber-500 bg-amber-100 text-amber-950"
-                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-            }`}
-          >
-            <Award className="h-4 w-4" />
-            <span>{isActitudinal ? "Actitudinal ✓" : "Actitudinal"}</span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {!isActitudinal ? (
+            <div className="flex items-center gap-1">
+              {CLAVE_OPTIONS.map((clave) => {
+                const isCorrect = question.clave_correcta === clave;
+                return (
+                  <button
+                    key={clave}
+                    type="button"
+                    onClick={() => onUpdateQuestion(question.tempId, { clave_correcta: clave })}
+                    className={`min-h-[36px] min-w-[36px] rounded-lg border text-xs font-bold transition-colors ${isCorrect ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}
+                    title={`Marcar clave ${clave}`}
+                  >
+                    {clave}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="inline-flex min-h-[36px] items-center rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-900">
+              Actitudinal
+            </span>
+          )}
+          <button type="button" onClick={() => onToggleExpand(question.tempId)} className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+            {isExpanded ? "Listo" : "Editar"}
           </button>
-          <button
-            type="button"
-            onClick={() => onMoveQuestion(question.tempId, -1)}
-            disabled={isFirst}
-            title="Mover arriba"
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onMoveQuestion(question.tempId, 1)}
-            disabled={isLast}
-            title="Mover abajo"
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-          >
-            <ArrowDown className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeleteQuestion(question.tempId)}
-            title="Eliminar pregunta"
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50"
-          >
+          <button type="button" onClick={() => onDeleteQuestion(question.tempId)} title="Eliminar pregunta" className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50">
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700">
-            Enunciado
-          </label>
-          <textarea
-            rows={3}
-            value={question.enunciado}
-            onChange={(event) =>
-              onUpdateQuestion(question.tempId, {
-                enunciado: event.target.value,
-              })
-            }
-            placeholder="Escribe o corrige el enunciado de la pregunta..."
-            className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 break-words focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
-          />
-        </div>
-
-        {/* Recorte de imagen */}
-        <div
-          onPaste={(event) => onImagePaste(question.tempId, event)}
-          tabIndex={0}
-          className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 focus:border-brand focus:outline-none"
-        >
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-              Gráfico / Fórmula (Opcional)
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500 break-words">
-              Haz clic aquí y pega (Ctrl+V) un recorte o sube un PNG/WebP.
-            </p>
-          </div>
-
-          {question.imagen_url ? (
-            <div className="mt-2 space-y-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={question.imagen_url}
-                alt={`Gráfico pregunta ${question.numero_pregunta}`}
-                className="max-h-32 w-full rounded-lg border border-slate-200 bg-white object-contain"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateQuestion(question.tempId, {
-                    imagen_url: null,
-                  })
-                }
-                className="min-h-[48px] w-full rounded-xl border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
-              >
-                Quitar imagen
-              </button>
-            </div>
-          ) : (
-            <label className="mt-2 flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
-              <ImagePlus className="h-4 w-4 text-brand" />
-              <span>{isUploadingImage ? "Subiendo..." : "Subir imagen"}</span>
-              <input
-                type="file"
-                accept="image/webp,image/png,image/jpeg"
-                disabled={isUploadingImage}
-                onChange={(event) => onImageInputChange(question.tempId, event)}
-                className="hidden"
-              />
-            </label>
-          )}
-        </div>
-      </div>
-
-      {/* Alternativas + Clave Correcta o Actitudinal */}
-      {isActitudinal ? (
-        <p className="mt-3 text-xs font-semibold text-amber-900">
-          Modo Actitudinal (UNMSM): cada opción suma su puntaje propio (0 pts en
-          contra).
-        </p>
-      ) : null}
-
-      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        {CLAVE_OPTIONS.map((clave) => {
-          const isCorrect = !isActitudinal && question.clave_correcta === clave;
-          return (
-            <div
-              key={clave}
-              className={`rounded-xl border p-2.5 ${
-                isActitudinal
-                  ? "border-amber-300 bg-amber-50/60"
-                  : isCorrect
-                    ? "border-emerald-500 bg-emerald-50"
-                    : "border-slate-200 bg-slate-50"
-              }`}
-            >
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800">
-                  Opción {clave}
-                </span>
-                {isActitudinal && actitudinalScores ? (
-                  <div className="flex items-center gap-1">
-                    <span className="text-[11px] font-bold text-amber-900">
-                      Pts
-                    </span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={actitudinalScores[clave]}
-                      onChange={(event) => {
-                        const parsed = Number.parseFloat(event.target.value);
-                        onUpdateActitudinalScore(
-                          question.tempId,
-                          clave,
-                          Number.isFinite(parsed) ? parsed : 0
-                        );
-                      }}
-                      className="min-h-[38px] w-16 rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold text-slate-900"
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateQuestion(question.tempId, {
-                        clave_correcta: clave,
-                      })
-                    }
-                    className={`min-h-[48px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                      isCorrect
-                        ? "bg-emerald-700 text-white"
-                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {isCorrect ? "Clave ✓" : "Marcar clave"}
-                  </button>
-                )}
+      {isExpanded ? (
+        <>
+          <div className="mt-3 flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-center">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-bold text-slate-700">N°</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={question.numero_pregunta}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10);
+                    onUpdateQuestion(question.tempId, { numero_pregunta: Number.isFinite(parsed) ? parsed : 1 });
+                  }}
+                  className="min-h-[44px] w-24 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold text-slate-900"
+                />
               </div>
+
+              <select
+                value={selectedBlockValid ? question.bloque_temp_id : defaultBlockId}
+                onChange={(event) => onUpdateQuestion(question.tempId, { bloque_temp_id: event.target.value })}
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-900"
+              >
+                {bloques.map((bloque) => (
+                  <option key={bloque.tempId} value={bloque.tempId}>{bloque.nombre || `Bloque ${bloque.orden}`}</option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  list="preuniversitario-cursos-list"
+                  value={question.alternativas._curso ?? ""}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    const nextAlts = { ...question.alternativas };
+                    if (val) { nextAlts._curso = val; } else { delete nextAlts._curso; }
+                    onUpdateQuestion(question.tempId, { alternativas: nextAlts });
+                  }}
+                  placeholder="Curso (ej. ÁLGEBRA)"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800"
+                />
+              </div>
+
               <input
                 type="text"
-                value={question.alternativas[clave]}
-                onChange={(event) =>
-                  onUpdateAlternative(question.tempId, clave, event.target.value)
-                }
-                placeholder={`Texto alternativa ${clave}`}
-                className="min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 break-words focus:border-brand focus:outline-none"
+                value={question.origen_proceso}
+                onChange={(event) => onUpdateQuestion(question.tempId, { origen_proceso: event.target.value })}
+                placeholder="Origen (ej. CEPRE 2025-1)"
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-800"
               />
             </div>
-          );
-        })}
-      </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => onToggleActitudinal(question.tempId, !isActitudinal)} className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${isActitudinal ? "border-amber-500 bg-amber-100 text-amber-950" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
+                <Award className="h-4 w-4" />
+                <span>Actitudinal</span>
+              </button>
+              <button type="button" onClick={() => onMoveQuestion(question.tempId, -1)} disabled={isFirst} title="Mover arriba" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                <ArrowUp className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => onMoveQuestion(question.tempId, 1)} disabled={isLast} title="Mover abajo" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                <ArrowDown className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[1fr_220px]">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700">Enunciado de la pregunta #{question.numero_pregunta}</label>
+              <textarea
+                rows={4}
+                value={question.enunciado}
+                onChange={(event) => onUpdateQuestion(question.tempId, { enunciado: event.target.value })}
+                placeholder="Escribe o corrige el enunciado de la pregunta..."
+                className="min-h-[110px] w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 break-words focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+              />
+            </div>
+
+            <div onPaste={(event) => onImagePaste(question.tempId, event)} tabIndex={0} className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 focus:border-brand focus:outline-none">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Gráfico / Fórmula (Opcional)</p>
+                <p className="mt-0.5 text-xs text-slate-500 break-words">Haz clic aquí y pega (Ctrl+V) un recorte o sube un PNG/WebP.</p>
+              </div>
+
+              {question.imagen_url ? (
+                <div className="mt-2 space-y-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={question.imagen_url} alt={`Gráfico pregunta ${question.numero_pregunta}`} className="max-h-32 w-full rounded-lg border border-slate-200 bg-white object-contain" />
+                  <button type="button" onClick={() => onUpdateQuestion(question.tempId, { imagen_url: null })} className="min-h-[44px] w-full rounded-xl border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50">
+                    Quitar imagen
+                  </button>
+                </div>
+              ) : (
+                <label className="mt-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                  <ImagePlus className="h-4 w-4 text-brand" />
+                  <span>{isUploadingImage ? "Subiendo..." : "Subir imagen"}</span>
+                  <input type="file" accept="image/webp,image/png,image/jpeg" disabled={isUploadingImage} onChange={(event) => onImageInputChange(question.tempId, event)} className="hidden" />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {isActitudinal ? (
+            <p className="mt-3 text-xs font-semibold text-amber-900">Modo Actitudinal (UNMSM): cada opción suma su puntaje propio (0 pts en contra).</p>
+          ) : null}
+
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {CLAVE_OPTIONS.map((clave) => {
+              const isCorrect = !isActitudinal && question.clave_correcta === clave;
+              return (
+                <div key={clave} className={`rounded-xl border p-2.5 ${isActitudinal ? "border-amber-300 bg-amber-50/60" : isCorrect ? "border-emerald-500 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800">Opción {clave}</span>
+                    {isActitudinal && actitudinalScores ? (
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-bold text-amber-900">Pts</span>
+                        <input type="number" step="any" value={actitudinalScores[clave]} onChange={(event) => { const parsed = Number.parseFloat(event.target.value); onUpdateActitudinalScore(question.tempId, clave, Number.isFinite(parsed) ? parsed : 0); }} className="min-h-[36px] w-16 rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold text-slate-900" />
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => onUpdateQuestion(question.tempId, { clave_correcta: clave })} className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold transition-colors ${isCorrect ? "bg-emerald-700 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
+                        {isCorrect ? "Clave" : "Marcar"}
+                      </button>
+                    )}
+                  </div>
+                  <input type="text" value={question.alternativas[clave]} onChange={(event) => onUpdateAlternative(question.tempId, clave, event.target.value)} placeholder={`Texto alternativa ${clave}`} className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 break-words focus:border-brand focus:outline-none" />
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
     </article>
   );
 });
-
 interface PdfDropzoneParserProps {
   bloques: BloqueDraft[];
   questions: ParsedQuestionDraft[];
@@ -390,7 +317,7 @@ function createDraftQuestion(defaultBloqueId: string, nextNumber: number): Parse
     enunciado: "",
     imagen_url: null,
     alternativas: { A: "", B: "", C: "", D: "", E: "" },
-    clave_correcta: "A",
+    clave_correcta: null,
     bloque_temp_id: defaultBloqueId,
   };
 }
@@ -538,6 +465,8 @@ export function PdfDropzoneParser({
   const [uploadingImageFor, setUploadingImageFor] = useState<string | null>(null);
   const [confirmClearQuestions, setConfirmClearQuestions] = useState(false);
   const [confirmClearKeys, setConfirmClearKeys] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [onlyMissingKey, setOnlyMissingKey] = useState(false);
 
   const questionsRef = useRef(questions);
   useEffect(() => {
@@ -550,10 +479,18 @@ export function PdfDropzoneParser({
       ? rangeBlockId
       : defaultBlockId;
 
+  const missingKeyCount = useMemo(
+    () => questions.filter((q) => q.clave_correcta == null).length,
+    [questions]
+  );
+
   const filteredQuestions = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return questions.filter((question) => {
       if (filterBlockId !== "ALL" && question.bloque_temp_id !== filterBlockId) {
+        return false;
+      }
+      if (onlyMissingKey && question.clave_correcta != null) {
         return false;
       }
       if (!query) return true;
@@ -565,7 +502,7 @@ export function PdfDropzoneParser({
         cursoText.includes(query)
       );
     });
-  }, [questions, searchTerm, filterBlockId]);
+  }, [questions, searchTerm, filterBlockId, onlyMissingKey]);
 
   function mergeImportedQuestions(
     imported: ParsedQuestionDraft[],
@@ -612,7 +549,7 @@ export function PdfDropzoneParser({
 
       if (accumulated.length === 0) {
         setErrorMessage(
-          "No se detectaron preguntas con numeración (ej. '1. ...' o '1) ...'). Si el PDF es escaneado como imagen, puedes añadir preguntas manualmente o pegar texto."
+          "No se detectaron preguntas con numeraciÃ³n (ej. '1. ...' o '1) ...'). Si el PDF es escaneado como imagen, puedes aÃ±adir preguntas manualmente o pegar texto."
         );
         return;
       }
@@ -662,7 +599,7 @@ export function PdfDropzoneParser({
     const detectedCount = Object.keys(clavesMap).length;
     if (detectedCount === 0) {
       setErrorMessage(
-        `No se detectaron claves válidas (ej. '1. A', '4:B' o '1 algebra B') en ${sourceLabel}.`
+        `No se detectaron claves vÃ¡lidas (ej. '1. A', '4:B' o '1 algebra B') en ${sourceLabel}.`
       );
       return;
     }
@@ -704,7 +641,7 @@ export function PdfDropzoneParser({
     setErrorMessage(null);
     const courseNote =
       coursesAssigned > 0
-        ? ` y se asignó curso en ${coursesAssigned} pregunta(s)`
+        ? ` y se asignÃ³ curso en ${coursesAssigned} pregunta(s)`
         : "";
     setStatusMessage(
       `Se detectaron ${detectedCount} claves en ${sourceLabel}, se cruzaron ${matchedCount} pregunta(s)${courseNote}.`
@@ -713,7 +650,7 @@ export function PdfDropzoneParser({
 
   async function processKeysFile(file: File) {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
-      setErrorMessage("El archivo de claves debe tener extensión .pdf.");
+      setErrorMessage("El archivo de claves debe tener extensiÃ³n .pdf.");
       return;
     }
 
@@ -810,9 +747,30 @@ export function PdfDropzoneParser({
       onChangeQuestions(
         questionsRef.current.filter((q) => q.tempId !== tempId)
       );
+      setExpandedIds((prev) => {
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
     },
     [onChangeQuestions]
   );
+
+  const handleToggleExpand = useCallback((tempId: string) => {
+    setExpandedIds((prev) => ({ ...prev, [tempId]: !prev[tempId] }));
+  }, []);
+
+  const handleToggleExpandAll = useCallback(() => {
+    const allExpanded = filteredQuestions.length > 0 && filteredQuestions.every((q) => expandedIds[q.tempId]);
+    setExpandedIds((prev) => {
+      const next = { ...prev };
+      for (const q of filteredQuestions) {
+        next[q.tempId] = !allExpanded;
+      }
+      return next;
+    });
+  }, [filteredQuestions, expandedIds]);
 
   function handleRenumberSequential() {
     onChangeQuestions(
@@ -878,7 +836,7 @@ export function PdfDropzoneParser({
     const start = Number.parseInt(rangeStart, 10);
     const end = Number.parseInt(rangeEnd, 10);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
-      setErrorMessage("Ingresa un rango válido (ej. desde 1 hasta 10).");
+      setErrorMessage("Ingresa un rango vÃ¡lido (ej. desde 1 hasta 10).");
       return;
     }
 
@@ -911,8 +869,8 @@ export function PdfDropzoneParser({
     setErrorMessage(null);
     setStatusMessage(
       enabled
-        ? `Modo Actitudinal UNMSM aplicado a ${updatedCount} pregunta(s) (P${start}–P${end}).`
-        : `Modo Actitudinal removido de ${updatedCount} pregunta(s) (P${start}–P${end}).`
+        ? `Modo Actitudinal UNMSM aplicado a ${updatedCount} pregunta(s) (P${start}â€“P${end}).`
+        : `Modo Actitudinal removido de ${updatedCount} pregunta(s) (P${start}â€“P${end}).`
     );
   }
 
@@ -920,7 +878,7 @@ export function PdfDropzoneParser({
     const start = Number.parseInt(rangeStart, 10);
     const end = Number.parseInt(rangeEnd, 10);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
-      setErrorMessage("Ingresa un rango válido (ej. desde 1 hasta 30).");
+      setErrorMessage("Ingresa un rango vÃ¡lido (ej. desde 1 hasta 30).");
       return;
     }
     if (!effectiveRangeBlockId) {
@@ -954,6 +912,7 @@ export function PdfDropzoneParser({
     );
     const draft = createDraftQuestion(defaultBlockId, maxNum + 1);
     onChangeQuestions([...questions, draft]);
+    setExpandedIds((prev) => ({ ...prev, [draft.tempId]: true }));
   }
 
   function handleClearAllQuestions() {
@@ -961,7 +920,7 @@ export function PdfDropzoneParser({
     setConfirmClearQuestions(false);
     setErrorMessage(null);
     setStatusMessage(
-      "Se vaciaron todas las preguntas cargadas. El título, horarios y pesos se mantienen intactos."
+      "Se vaciaron todas las preguntas cargadas. El tÃ­tulo, horarios y pesos se mantienen intactos."
     );
   }
 
@@ -971,14 +930,14 @@ export function PdfDropzoneParser({
       onChangeQuestions(
         questions.map((question) => ({
           ...question,
-          clave_correcta: "A",
+          clave_correcta: null,
         }))
       );
     }
     setConfirmClearKeys(false);
     setErrorMessage(null);
     setStatusMessage(
-      "Se limpiaron las claves de respuesta (restablecidas a A por defecto) y el cuadro de claves pegadas."
+      "Se limpiaron las claves de respuesta (quedaron sin clave) y el cuadro de claves pegadas."
     );
   }
 
@@ -1068,7 +1027,7 @@ export function PdfDropzoneParser({
             Importador PDF y Editor de Preguntas
           </h2>
           <p className="mt-1 text-sm text-slate-600 break-words">
-            Arrastra uno o varios exámenes PDF para combinarlos, carga el PDF de
+            Arrastra uno o varios exÃ¡menes PDF para combinarlos, carga el PDF de
             claves y verifica cada pregunta antes de guardar.
           </p>
         </div>
@@ -1110,7 +1069,7 @@ export function PdfDropzoneParser({
                 type="text"
                 value={customOrigin}
                 onChange={(event) => setCustomOrigin(event.target.value)}
-                placeholder="Ej. CEPRE 2026-1 (si lo dejas vacío usa el nombre del PDF)"
+                placeholder="Ej. CEPRE 2026-1 (si lo dejas vacÃ­o usa el nombre del PDF)"
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
               />
             </div>
@@ -1124,7 +1083,7 @@ export function PdfDropzoneParser({
                   rows={3}
                   value={questionPasteText}
                   onChange={(event) => setQuestionPasteText(event.target.value)}
-                  placeholder={"1. Enunciado...\nA) Opción A\nB) Opción B..."}
+                  placeholder={"1. Enunciado...\nA) OpciÃ³n A\nB) OpciÃ³n B..."}
                   className="min-h-[76px] flex-1 resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
                 />
                 <button
@@ -1182,10 +1141,10 @@ export function PdfDropzoneParser({
               <span>2. PDF Oficial de Claves</span>
             </div>
             <p className="mt-1 text-xs text-slate-600 break-words">
-              Detecta automáticamente pares directos (<code>1. A</code>,{" "}
+              Detecta automÃ¡ticamente pares directos (<code>1. A</code>,{" "}
               <code>4:B</code>) y filas tabulares con curso (
               <code>1 algebra B</code>, <code>31 Log. Mat A</code>) para
-              cruzarlas por número de pregunta.
+              cruzarlas por nÃºmero de pregunta.
             </p>
 
             <div className="mt-3">
@@ -1252,9 +1211,9 @@ export function PdfDropzoneParser({
         </div>
       ) : null}
 
-      {/* Barra de Herramientas de Verificación y Edición Rápida */}
+      {/* Barra de Herramientas de VerificaciÃ³n y EdiciÃ³n RÃ¡pida */}
       <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-        {/* Fila superior: Título + contador a la izquierda, 4 botones en fila horizontal a la derecha */}
+        {/* Fila superior: TÃ­tulo + contador a la izquierda, 4 botones en fila horizontal a la derecha */}
         <div className="flex flex-col gap-3 border-b border-slate-200 pb-3.5 lg:flex-row lg:items-center lg:justify-between dark:border-slate-700">
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -1288,7 +1247,7 @@ export function PdfDropzoneParser({
             {confirmClearKeys ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 dark:border-amber-700 dark:bg-amber-950/50">
                 <span className="text-xs font-bold text-amber-950 dark:text-amber-200">
-                  ¿Limpiar claves?
+                  Â¿Limpiar claves?
                 </span>
                 <button
                   type="button"
@@ -1323,7 +1282,7 @@ export function PdfDropzoneParser({
             {confirmClearQuestions ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1 dark:border-red-800 dark:bg-red-950/50">
                 <span className="text-xs font-bold text-red-900 dark:text-red-200">
-                  ¿Vaciar {questions.length} preguntas?
+                  Â¿Vaciar {questions.length} preguntas?
                 </span>
                 <button
                   type="button"
@@ -1357,7 +1316,7 @@ export function PdfDropzoneParser({
           </div>
         </div>
 
-        {/* Fila siguiente: Controles de asignación de rango alineados en barra de ancho completo */}
+        {/* Fila siguiente: Controles de asignaciÃ³n de rango alineados en barra de ancho completo */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4 sm:items-end">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -1416,15 +1375,15 @@ export function PdfDropzoneParser({
               <p className="flex items-center gap-1.5 text-xs font-bold text-amber-950 dark:text-amber-200">
                 <Award className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                 <span>
-                  Actitudinal por Rango (UNMSM, ej. P{rangeStart || "1"}–P
-                  {rangeEnd || "10"} · 0 pts en contra)
+                  Actitudinal por Rango (UNMSM, ej. P{rangeStart || "1"}â€“P
+                  {rangeEnd || "10"} Â· 0 pts en contra)
                 </span>
               </p>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {CLAVE_OPTIONS.map((clave) => (
                   <div key={clave}>
                     <label className="mb-0.5 block text-[11px] font-bold text-amber-900 dark:text-amber-200">
-                      Opción {clave}
+                      OpciÃ³n {clave}
                     </label>
                     <input
                       type="number"
@@ -1451,7 +1410,7 @@ export function PdfDropzoneParser({
                 onClick={() => handleApplyActitudinalByRange(true)}
                 className="min-h-[44px] rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-amber-600/50"
               >
-                Aplicar Actitudinal (P{rangeStart || "1"}–P{rangeEnd || "10"})
+                Aplicar Actitudinal (P{rangeStart || "1"}â€“P{rangeEnd || "10"})
               </button>
               <button
                 type="button"
@@ -1465,7 +1424,7 @@ export function PdfDropzoneParser({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1fr_220px_auto] lg:items-center">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -1488,22 +1447,41 @@ export function PdfDropzoneParser({
               </option>
             ))}
           </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyMissingKey((v) => !v)}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                onlyMissingKey
+                  ? "border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-600 dark:bg-amber-950/50 dark:text-amber-100"
+                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              }`}
+            >
+              <span>Solo sin clave ({missingKeyCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleExpandAll}
+              disabled={filteredQuestions.length === 0}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {filteredQuestions.length > 0 && filteredQuestions.every((q) => expandedIds[q.tempId]) ? "Contraer todo" : "Expandir todo"}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Lista Editable de Verificación */}
+      {/* Lista Editable de VerificaciÃ³n */}
       {filteredQuestions.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600 break-words">
           {questions.length === 0
-            ? "Aún no hay preguntas cargadas. Arrastra un PDF de examen o agrega una pregunta manualmente."
-            : "Ninguna pregunta coincide con el filtro de búsqueda actual."}
+            ? "AÃºn no hay preguntas cargadas. Arrastra un PDF de examen o agrega una pregunta manualmente."
+            : "Ninguna pregunta coincide con el filtro de bÃºsqueda actual."}
         </div>
       ) : (
         <div className="mt-5 space-y-4">
           {filteredQuestions.map((question, idx) => {
-            const globalIndex = questions.findIndex(
-              (item) => item.tempId === question.tempId
-            );
+            const globalIndex = questions.findIndex((item) => item.tempId === question.tempId);
             return (
               <QuestionEditorCard
                 key={question.tempId}
@@ -1511,9 +1489,11 @@ export function PdfDropzoneParser({
                 index={idx}
                 isFirst={globalIndex <= 0}
                 isLast={globalIndex >= questions.length - 1}
+                isExpanded={Boolean(expandedIds[question.tempId])}
                 bloques={bloques}
                 defaultBlockId={defaultBlockId}
                 isUploadingImage={uploadingImageFor === question.tempId}
+                onToggleExpand={handleToggleExpand}
                 onUpdateQuestion={handleUpdateQuestion}
                 onUpdateAlternative={handleUpdateAlternative}
                 onToggleActitudinal={handleToggleQuestionActitudinal}
