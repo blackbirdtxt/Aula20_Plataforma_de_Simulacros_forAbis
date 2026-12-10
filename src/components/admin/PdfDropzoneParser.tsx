@@ -30,6 +30,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { pdfjsLib } from "pdfjs-dist";
 import { ResilientImage } from "@/components/shared/ResilientImage";
 import { compressImageForUpload } from "@/lib/compressImageForUpload";
 import type { BloqueDraft } from "@/components/admin/BlockScoreEditor";
@@ -52,6 +53,24 @@ import { createClient } from "@/lib/supabase/client";
 import type { ClaveAlternativa, PuntajesActitudinales } from "@/types/database";
 
 const CLAVE_OPTIONS: ClaveAlternativa[] = ["A", "B", "C", "D", "E"];
+
+function detectFigureReference(enunciado: string): boolean {
+  const keywords = [
+    "figura",
+    "gráfico",
+    "grafico",
+    "imagen",
+    "esquema",
+    "circuito",
+    "diagrama",
+    "ilustración",
+    "ilustracion",
+    "mostrado",
+    "adjunta",
+  ];
+  const lower = (enunciado || "").toLowerCase();
+  return keywords.some((kw) => lower.includes(kw));
+}
 
 interface QuestionEditorCardProps {
   question: ParsedQuestionDraft;
@@ -85,6 +104,7 @@ interface QuestionEditorCardProps {
     tempId: string,
     event: ChangeEvent<HTMLInputElement>
   ) => void;
+  hasFigureReference: boolean;
 }
 
 const QuestionEditorCard = memo(function QuestionEditorCard({
@@ -108,6 +128,7 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
   onDeleteQuestion,
   onImagePaste,
   onImageInputChange,
+  hasFigureReference,
 }: QuestionEditorCardProps) {
   const selectedBlockValid = bloques.some(
     (b) => b.tempId === question.bloque_temp_id
@@ -123,13 +144,38 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
   const preview = (question.enunciado || "").trim() || "(Sin enunciado)";
   const displayImageUrl = imagePreviewUrl ?? question.imagen_url ?? null;
   const hasImage = Boolean(displayImageUrl);
+  const hasMissingGraphic = hasFigureReference && !hasImage;
 
   return (
     <article
       className={`exam-question-card rounded-xl border border-slate-200 bg-white shadow-xs ${index < 8 ? "animate-fade-in-up" : ""} ${isExpanded ? "p-4" : "px-3 py-2.5 sm:px-4"}`}
       style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
       tabIndex={isExpanded ? 0 : undefined}
-      onPaste={isExpanded ? (event) => onImagePaste(question.tempId, event) : undefined}
+      onPaste={isExpanded ? (event) => onImagePaste(question.tempId, event) : handleQuestionPaste}
+      onDragOver={(event) => {
+        event.preventDefault();
+        hoveredQuestionId.current = question.tempId;
+        // Add visual feedback (border glow)
+        // We'll use a state or class binding later
+      }}
+      onDragLeave={(event) => {
+        event.preventDefault();
+        if (!event.relatedTarget || !(event.relatedTarget as HTMLElement).closest(`[data-question-id=" ${question.tempId}"]`)) {
+          hoveredQuestionId.current = null;
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        hoveredQuestionId.current = null;
+        // Handle drop image
+        const files = event.dataTransfer.files;
+        if (files && files.length > 0) {
+          const imageFile = Array.from(files).find((f) => f.type.startsWith("image/"));
+          if (imageFile) {
+            onImageInputChange(question.tempId, { target: { files: [imageFile] } });
+          }
+        }
+      }}
     >
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3">
@@ -152,6 +198,49 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
               )}
             </span>
           ) : null}
+          {hasMissingGraphic ? (
+            <span
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-500 bg-amber-100 text-amber-800"
+              title="Falta gráfico"
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M13 2L3 14h6l-1 6L8 21l8-6 2 3L13 2z" />
+              </svg>
+            </span>
+          ) : null}
+          {(!hasImage && hasFigureReference) || (hasImage && isUploadingImage) ? (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors ${
+                isUploadingImage ? "border-brand border-brand/50 bg-brand/50" : ""
+              }`}
+              title={isUploadingImage ? "Subiendo..." : "Subir/ cambiar imagen"}
+            >
+              {isUploadingImage ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ImagePlus className="h-3.5 w-3.5" />
+              )}
+            </button>
+          ) : null}
+          <input
+            type="file"
+            accept="image/webp,image/png,image/jpeg"
+            ref={fileInputRef}
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                onImageInputChange(question.tempId, event);
+              }
+            }}
+          />
           <p className="min-w-0 flex-1 text-sm text-slate-600 truncate" title={preview}>
             {preview}
           </p>
@@ -367,7 +456,41 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
                       <div className="flex items-center gap-1">
                         <span className="text-[11px] font-bold text-amber-900">Pts</span>
                         <input type="number" step="any" value={actitudinalScores[clave]} onChange={(event) => { const parsed = Number.parseFloat(event.target.value); onUpdateActitudinalScore(question.tempId, clave, Number.isFinite(parsed) ? parsed : 0); }} className="min-h-[36px] w-16 rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold text-slate-900" />
-                      </div>
+</div>
+
+          <label
+            type="button"
+            onClick={() => batchUploadRef.current?.click()}
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-white px-3.5 text-xs font-semibold text-brand-soft-text hover:bg-brand-soft dark:bg-slate-800 dark:hover:bg-slate-700"
+          >
+            <Upload className="h-4 w-4" />
+            <span>Subir imágenes en lote</span>
+          </label>
+
+          <label
+            type="button"
+            onClick={() => setPdfLastFile(null)}
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-500 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-600 dark:bg-emerald-900/50 dark:hover:bg-emerald-500/80"
+            title="Recortar gráficos del PDF"
+          >
+            <Layers className="h-4 w-4" />
+            <span>Recortar gráficos del PDF</span>
+          </label>
+
+          <input
+            ref={batchUploadRef}
+            type="file"
+            multiple
+            accept="image/webp,image/png,image/jpeg"
+            disabled={questions.length === 0}
+            onChange={(event) => {
+              if (event.target.files?.length) {
+                void handleBatchUpload(event.target.files);
+              }
+              event.target.value = "";
+            }}
+            className="hidden"
+          />
                     ) : (
                       <button type="button" onClick={() => onUpdateQuestion(question.tempId, { clave_correcta: clave })} className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold transition-colors ${isCorrect ? "bg-emerald-700 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
                         {isCorrect ? "Clave" : "Marcar"}
@@ -555,6 +678,15 @@ export function PdfDropzoneParser({
   const [confirmClearKeys, setConfirmClearKeys] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [onlyMissingKey, setOnlyMissingKey] = useState(false);
+  const [pdfLastFile, setPdfLastFile] = useState<File | null>(null);
+  const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [cropQuestionId, setCropQuestionId] = useState<string | null>(null);
+  const [cropRect, setCropRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
+  const hoveredQuestionId = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const questionsRef = useRef(questions);
   useEffect(() => {
@@ -1211,6 +1343,276 @@ export function PdfDropzoneParser({
     [uploadImageToStorage]
   );
 
+  const handleQuestionPaste = useCallback(
+    (event: ClipboardEvent<HTMLElement>) => {
+      // Check if Ctrl (Windows) or Meta (Mac) is pressed
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+
+      // Check if user is typing in an input or textarea
+      const target = event.target as HTMLElement;
+      const isInInputOrTextarea =
+        target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
+
+      if (isInInputOrTextarea) {
+        return;
+      }
+
+      const items = event.clipboardData?.items;
+      if (!items) return;
+
+      // Get the hovered question ID (or fall back to null)
+      const targetId = hoveredQuestionId.current;
+
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            event.preventDefault();
+            if (targetId) {
+              void uploadImageToStorage(targetId, blob);
+            }
+            return;
+          }
+        }
+      }
+    },
+    [uploadImageToStorage]
+  );
+
+  const [pdfLastFile, setPdfLastFile] = useState<File | null>(null);
+  const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [cropQuestionId, setCropQuestionId] = useState<string | null>(null);
+  const [cropRect, setCropRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState<string | null>(null);
+
+  const pdfPageRef = useRef<HTMLCanvasElement>(null);
+
+  const loadAndRenderPdf = useCallback(
+    async (file: File) => {
+      setPdfLoading(true);
+      setPdfCurrentPage(1);
+      setCropRect(null);
+      setCropPreviewUrl(null);
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+        // Render first page
+        const page = await pdf.getPage(pdfCurrentPage);
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d")!;
+
+        const viewport = page.getViewport({ scale: 1.5 });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        await page.render({
+          canvasContext: context,
+          viewport: viewport,
+        }).promise;
+
+        // Replace the canvas in the DOM
+        const existingCanvas = document.querySelector("#pdf-crop-canvas");
+        if (existingCanvas) {
+          existingCanvas.replaceWith(canvas);
+        }
+
+        setPdfTotalPages(pdf.numPages);
+      } catch (err) {
+        setErrorMessage(`Error loading PDF: ${err instanceof Error ? err.message : "Unknown error"}`);
+      } finally {
+        setPdfLoading(false);
+      }
+    },
+    []
+  );
+
+  const handlePDFFileChange = useCallback(
+    async (file: File) => {
+      setPdfLastFile(file);
+      setPdfCurrentPage(1);
+      setPdfLoading(true);
+      setCropRect(null);
+      setCropPreviewUrl(null);
+      setCropModalOpen(true);
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        setPdfTotalPages(pdf.numPages);
+
+        // Render first page
+        const page = await pdf.getPage(1);
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d")!;
+
+        const viewport = page.getViewport({ scale: 1.5 });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        await page.render({
+          canvasContext: context,
+          viewport: viewport,
+        }).promise;
+
+        // Insert canvas into the modal
+        const modalCanvas = document.getElementById("pdf-crop-modal-canvas") as HTMLCanvasElement;
+        if (modalCanvas) {
+          modalCanvas.width = viewport.width;
+          modalCanvas.height = viewport.height;
+          const ctx = modalCanvas.getContext("2d")!;
+          ctx.drawImage(canvas, 0, 0);
+        }
+      } catch (err) {
+        setErrorMessage(`Error loading PDF: ${err instanceof Error ? err.message : "Unknown error"}`);
+      } finally {
+        setPdfLoading(false);
+      }
+    },
+    []
+  );
+
+  const [batchUploadProgress, setBatchUploadProgress] = useState<Record<string, number>>({});
+
+  const handleBatchUpload = useCallback(
+    async (files: File[]) => {
+      // Filter to image files only
+      const imageFiles = files.filter((file) => file.type?.startsWith("image/"));
+      if (imageFiles.length === 0) {
+        setErrorMessage("No se detectaron archivos de imagen.");
+        return;
+      }
+
+      // Extract question numbers from filenames
+      const numberPattern = /(\d+)(?=\.\w+$/i);
+      const extracted: Array<{ number: number; file: File }> = [];
+      const unrecognized: File[] = [];
+
+      for (const file of imageFiles) {
+        const match = file.name.match(numberPattern);
+        if (match) {
+          const number = parseInt(match[1], 10);
+          extracted.push({ number, file });
+        } else {
+          unrecognized.push(file);
+        }
+      }
+
+      // Sort extracted by number
+      extracted.sort((a, b) => a.number - b.number);
+
+      // Group into batches of 3 for parallel compression
+      const batchSize = 3;
+      const batches: File[][] = [];
+      for (let i = 0; i < extracted.length; i += batchSize) {
+        batches.push(extracted.slice(i, i + batchSize).map((item) => item.file));
+      }
+
+      // Process each batch
+      setErrorMessage(null);
+      setBatchUploadProgress({});
+
+      for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+        const batch = batches[batchIndex];
+        setBatchUploadProgress((prev) => ({
+          ...prev,
+          [batchIndex]: batch.length,
+        }));
+
+        // Compress all files in the batch in parallel
+        const compressedPromises = batch.map(async (file, fileIndex) => {
+          try {
+            const compressed = await compressImageForUpload(file);
+            return { compressed, file, questionNumber: extracted[batchIndex * batchSize + fileIndex].number };
+          } catch (err) {
+            console.error(`Error compressing file ${file.name}:`, err);
+            return null;
+          }
+        });
+
+        const results = await Promise.all(compressedPromises);
+
+        // Upload each compressed image
+        for (const result of results) {
+          if (!result) continue;
+
+          const { compressed, questionNumber } = result;
+          if (questionNumber === undefined) continue;
+
+          try {
+            const supabase = createClient();
+            const extension = compressed.name.split(".").pop()?.toLowerCase() || "webp";
+            const filePath = `simulacros/${Date.now()}-${Math.random()
+              .toString(36)
+              .slice(2, 8)}.${extension}`;
+
+            const { error: uploadError } = await supabase.storage
+              .from("preguntas-img")
+              .upload(filePath, compressed, {
+                cacheControl: "3600",
+                contentType: compressed.type,
+                upsert: false,
+              });
+
+            if (uploadError) {
+              setErrorMessage(`Error subiendo imagen P${questionNumber}: ${uploadError.message}`);
+              continue;
+            }
+
+            const { data: publicUrlData } = supabase.storage
+              .from("preguntas-img")
+              .getPublicUrl(filePath);
+
+            // Find the question with this number and assign the image
+            const question = questions.find((q) => q.numero_pregunta === questionNumber);
+            if (question) {
+              void handleUpdateQuestion(question.tempId, { imagen_url: publicUrlData.publicUrl });
+              setStatusMessage(`Imagen adjuntada a la pregunta P${questionNumber}.`);
+            } else {
+              // Check if there's a temp question with this number
+              const tempQuestion = questions.find((q) => q.tempId?.startsWith("q-") && q.numero_pregunta === questionNumber);
+              if (tempQuestion) {
+                void handleUpdateQuestion(tempQuestion.tempId, { imagen_url: publicUrlData.publicUrl });
+                setStatusMessage(`Imagen adjuntada a la pregunta P${questionNumber}.`);
+              }
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "Error subiendo imagen.";
+            setImageErrorById((prev) => ({ ...prev, [question.tempId || "unknown"]: msg }));
+          }
+        }
+
+        // Clear progress for this batch
+        setBatchUploadProgress((prev) => {
+          const next = { ...prev };
+          delete next[batchIndex];
+          return next;
+        });
+      }
+
+      // Handle unrecognized files - show panel for manual assignment
+      if (unrecognized.length > 0) {
+        setErrorMessage(
+          `Se encontraron ${unrecognized.length} archivo(s) sin número de pregunta reconocido. Se abrirá panel de asignación manual.`
+        );
+        // TODO: Show manual assignment panel
+        setStatusMessage(
+          `Procesadas ${extracted.length} imágenes automáticamente de ${imageFiles.length} total(s).`
+        );
+      } else {
+        setStatusMessage(
+          `Subida masiva completada: ${extracted.length} de ${imageFiles.length} imágenes asignadas automáticamente.`
+        );
+      }
+    },
+    [questions, handleUpdateQuestion, createClient, uploadImageToStorage, statusMessage, setErrorMessage, setStatusMessage]
+  );
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1697,6 +2099,7 @@ export function PdfDropzoneParser({
                 onDeleteQuestion={handleDeleteQuestion}
                 onImagePaste={handleImagePaste}
                 onImageInputChange={handleImageInputChange}
+                hasFigureReference={detectFigureReference(question.enunciado)}
               />
             );
           })}
@@ -1708,6 +2111,216 @@ export function PdfDropzoneParser({
           <option key={curso} value={curso} />
         ))}
       </datalist>
+      
+      {cropModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+          >
+            <div className="flex border-b border-slate-200 items-center justify-between px-6 py-4">
+              <h3 className="text-xl font-bold text-slate-900">
+                Recortador de Gráficos del PDF
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCropModalOpen(false)}
+                className="text-slate-500 hover:text-slate-700"
+              >
+                <Image className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto">
+              <canvas
+                id="pdf-crop-modal-canvas"
+                className="w-full h-[80vh] relative"
+                ref={pdfPageRef}
+                onMouseDown={(e) => startCropRect(e)}
+                onMouseMove={(e) => updateCropRect(e)}
+                onMouseUp={(e => endCropRect(e)}
+                onMouseLeave={(e => setCropRect(null))}
+              />
+            </div>
+
+            <div className="flex border-t border-slate-200 px-6 py-3">
+              <button
+                onClick={prevPage}
+                disabled={pdfCurrentPage <= 1}
+                className="flex-1 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Anterior
+              </button>
+              <span className="flex-1 text-sm text-slate-500">
+                Página {pdfCurrentPage} de {pdfTotalPages || 1}
+              </span>
+              <button
+                onClick={nextPage}
+                disabled={pdfCurrentPage >= (pdfTotalPages || 1)}
+                className="flex-1 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+
+          {/* Barra flotante de recorte */}
+          {cropRect && cropQuestionId && (
+            <div
+              className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-white rounded-lg shadow-xl p-4 flex items-center gap-3 border border-brand-border z-50"
+              style={{ maxWidth: "400px" }}
+            >
+              <span className="text-sm text-slate-600">
+                Pregunta #
+                <input
+                  type="number"
+                  min={1}
+                  value={Number(cropQuestionId.replace("q-", "")) || 1}
+                  onChange={(e) =>
+                    setCropQuestionId(
+                      `q-${e.target.value.trim() || Number(cropQuestionId.replace("q-", ""))}`
+                    )
+                  }
+                  className="w-24 rounded-lg border border-slate-300 px-2.5 text-sm font-bold text-slate-900"
+                />
+              </span>
+              <button
+                onClick={confirmCrop}
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand/90"
+              >
+                Guardar recorte
+              </button>
+            </div>
+          )}
+
+          {/* Instrucciones cuando no hay rectángulo seleccionado */}
+          {!cropRect && cropQuestionId && (
+            <p className="fixed bottom-4 left-1/2 -translate-x-1/2 text-sm text-slate-500">
+              Arrastra sobre el PDF para seleccionar una región, luego ingresa el número de pregunta
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
+}
+
+function prevPage() {
+  const maxPage = pdfTotalPages || 1;
+  if (pdfCurrentPage > 1) {
+    setPdfCurrentPage((prev) => prev - 1);
+  }
+}
+
+function nextPage() {
+  const maxPage = pdfTotalPages || 1;
+  if (pdfCurrentPage < maxPage) {
+    setPdfCurrentPage((prev) => prev + 1);
+  }
+}
+
+function confirmCrop() {
+  if (!cropRect || !cropQuestionId || !pdfLastFile) return;
+  
+  // Crop the region from the canvas
+  const canvas = pdfPageRef.current;
+  if (!canvas) return;
+  
+  const ctx = canvas.getContext("2d")!;
+  const cropWidth = cropRect.width;
+  const cropHeight = cropRect.height;
+  
+  // Create a new canvas with the cropped region
+  const croppedCanvas = document.createElement("canvas");
+  croppedCanvas.width = cropWidth;
+  croppedCanvas.height = cropHeight;
+  const croppedCtx = croppedCanvas.getContext("2d")!;
+  
+  // Draw the selected region
+  croppedCtx.drawImage(
+    canvas,
+    cropRect.x, cropRect.y, cropWidth, cropHeight,
+    0, 0, cropWidth, cropHeight
+  );
+  
+  // Convert to file and upload
+  croppedCanvas.toBlob(
+    async (blob) => {
+      if (!blob) return;
+      const file = new File(
+        [blob],
+        `pregunta-${cropQuestionId}.webp`,
+        { type: "image/webp" }
+      );
+      
+      // Compress and upload
+      const compressed = await compressImageForUpload(file);
+      const supabase = createClient();
+      const extension = compressed.name.split(".").pop()?.toLowerCase() || "webp";
+      const filePath = `simulacros/${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 8)}.${extension}`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from("preguntas-img")
+        .upload(filePath, compressed, {
+          cacheControl: "3600",
+          contentType: compressed.type,
+          upsert: false,
+        });
+      
+      if (uploadError) {
+        setErrorMessage(`Error subiendo recorte: ${uploadError.message}`);
+        return;
+      }
+      
+      const { data: publicUrlData } = supabase.storage
+        .from("preguntas-img")
+        .getPublicUrl(filePath);
+      
+      // Find the question and assign the image
+      const question = questions.find((q) => q.tempId === cropQuestionId);
+      if (question) {
+        void handleUpdateQuestion(cropQuestionId, { imagen_url: publicUrlData.publicUrl });
+        setStatusMessage(`Recorte guardado en la pregunta P${question.numero_pregunta}.`);
+      }
+      
+      // Reset crop state and keep modal open
+      setCropRect(null);
+      setCropPreviewUrl(null);
+      // Don't close the modal - allow continuing to crop
+    },
+    "image/webp"
+  );
+}
+
+function startCropRect(e: React.MouseEvent<HTMLCanvasElement>) {
+  setCropRect({
+    x: e.offsetX,
+    y: e.offsetY,
+    width: 0,
+    height: 0,
+  });
+}
+
+function updateCropRect(e: React.MouseEvent<HTMLCanvasElement>) {
+  if (!cropRect) return;
+  setCropRect({
+    x: Math.min(e.offsetX, cropRect.x),
+    y: Math.min(e.offsetY, cropRect.y),
+    width: Math.abs(e.offsetX - cropRect.x),
+    height: Math.abs(e.offsetY - cropRect.y),
+  });
+}
+
+function endCropRect(e: React.MouseEvent<HTMLCanvasElement>) {
+  setCropRect({
+    x: cropRect!.x,
+    y: cropRect!.y,
+    width: cropRect!.width,
+    height: cropRect!.height,
+  });
+  // Show the floating bar with question input
+  // The bar is already conditionally rendered based on cropRect and cropQuestionId
 }
