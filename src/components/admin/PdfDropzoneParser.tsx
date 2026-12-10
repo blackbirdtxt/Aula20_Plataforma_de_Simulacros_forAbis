@@ -403,7 +403,7 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
                           onChange={(event) => onImageInputChange(question.tempId, event)}
                           className="hidden"
                         />
-                      </label>
+</div>
                       <button
                         type="button"
                         onClick={() => onRemoveImage(question.tempId)}
@@ -1837,6 +1837,25 @@ export function PdfDropzoneParser({
               <Plus className="h-4 w-4" />
               <span>+ Agregar pregunta manual</span>
             </button>
+
+            <label
+              type="button"
+              onClick={() => batchUploadRef.current?.click()}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-white px-3.5 text-xs font-semibold text-brand-soft-text hover:bg-brand-soft dark:bg-slate-800 dark:hover:bg-slate-700"
+            >
+              <Upload className="h-4 w-4" />
+              <span>Subir imágenes en lote</span>
+            </label>
+
+            <label
+              type="button"
+              onClick={() => setPdfLastFile(null)}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-500 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-600 dark:bg-emerald-900/50 dark:hover:bg-emerald-500/80"
+              title="Recortar gráficos del PDF"
+            >
+              <Layers className="h-4 w-4" />
+              <span>Recortar gráficos del PDF</span>
+            </label>
 
             {confirmClearKeys ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 dark:border-amber-700 dark:bg-amber-950/50">
