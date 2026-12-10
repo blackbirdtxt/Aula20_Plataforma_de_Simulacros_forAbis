@@ -18,6 +18,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
+import { ResilientImage } from "@/components/shared/ResilientImage";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { AntiCheatGuard } from "@/components/student/AntiCheatGuard";
 import { BlankCheckModal } from "@/components/student/BlankCheckModal";
@@ -219,11 +220,13 @@ const SingleQuestionCard = memo(function SingleQuestionCard({
 
         {question.imagen_url ? (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/50">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <ResilientImage
+              key={question.imagen_url}
               src={question.imagen_url}
               alt={`Gráfico de la pregunta ${question.numero_pregunta}`}
               className="mx-auto max-h-72 w-full object-contain"
+              fallbackClassName="mx-auto max-h-72 w-full"
+              fallbackText="No se pudo cargar el gráfico. Verifica tu conexión e intenta nuevamente."
             />
           </div>
         ) : null}

@@ -19,15 +19,19 @@ import {
   CheckCircle2,
   ClipboardPaste,
   FileText,
+  Image as ImageIcon,
   ImagePlus,
   KeyRound,
   Layers,
   ListOrdered,
+  Loader2,
   Plus,
   Search,
   Trash2,
   Upload,
 } from "lucide-react";
+import { ResilientImage } from "@/components/shared/ResilientImage";
+import { compressImageForUpload } from "@/lib/compressImageForUpload";
 import type { BloqueDraft } from "@/components/admin/BlockScoreEditor";
 import {
   deriveOriginLabelFromFileName,
@@ -58,8 +62,11 @@ interface QuestionEditorCardProps {
   bloques: BloqueDraft[];
   defaultBlockId: string;
   isUploadingImage: boolean;
+  imagePreviewUrl: string | null;
+  imageError: string | null;
   onToggleExpand: (tempId: string) => void;
   onUpdateQuestion: (tempId: string, patch: Partial<ParsedQuestionDraft>) => void;
+  onRemoveImage: (tempId: string) => void;
   onUpdateAlternative: (
     tempId: string,
     clave: ClaveAlternativa,
@@ -73,7 +80,7 @@ interface QuestionEditorCardProps {
   ) => void;
   onMoveQuestion: (tempId: string, direction: -1 | 1) => void;
   onDeleteQuestion: (tempId: string) => void;
-  onImagePaste: (tempId: string, event: ClipboardEvent<HTMLDivElement>) => void;
+  onImagePaste: (tempId: string, event: ClipboardEvent<HTMLElement>) => void;
   onImageInputChange: (
     tempId: string,
     event: ChangeEvent<HTMLInputElement>
@@ -89,8 +96,11 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
   bloques,
   defaultBlockId,
   isUploadingImage,
+  imagePreviewUrl,
+  imageError,
   onToggleExpand,
   onUpdateQuestion,
+  onRemoveImage,
   onUpdateAlternative,
   onToggleActitudinal,
   onUpdateActitudinalScore,
@@ -111,11 +121,15 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
     bloques.find((b) => b.tempId === (selectedBlockValid ? question.bloque_temp_id : defaultBlockId))?.nombre ||
     `Bloque ${question.numero_pregunta}`;
   const preview = (question.enunciado || "").trim() || "(Sin enunciado)";
+  const displayImageUrl = imagePreviewUrl ?? question.imagen_url ?? null;
+  const hasImage = Boolean(displayImageUrl);
 
   return (
     <article
       className={`exam-question-card rounded-xl border border-slate-200 bg-white shadow-xs ${index < 8 ? "animate-fade-in-up" : ""} ${isExpanded ? "p-4" : "px-3 py-2.5 sm:px-4"}`}
       style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
+      tabIndex={isExpanded ? 0 : undefined}
+      onPaste={isExpanded ? (event) => onImagePaste(question.tempId, event) : undefined}
     >
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3">
@@ -126,6 +140,18 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
           <span className="inline-flex max-w-[180px] items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 truncate">
             {blockName}
           </span>
+          {hasImage ? (
+            <span
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-soft text-brand-soft-text"
+              title={isUploadingImage ? "Subiendo imagen..." : "Pregunta con imagen adjunta"}
+            >
+              {isUploadingImage ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ImageIcon className="h-3.5 w-3.5" />
+              )}
+            </span>
+          ) : null}
           <p className="min-w-0 flex-1 text-sm text-slate-600 truncate" title={preview}>
             {preview}
           </p>
@@ -242,26 +268,86 @@ const QuestionEditorCard = memo(function QuestionEditorCard({
               />
             </div>
 
-            <div onPaste={(event) => onImagePaste(question.tempId, event)} tabIndex={0} className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 focus:border-brand focus:outline-none">
+            <div className="flex flex-col justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Gráfico / Fórmula (Opcional)</p>
-                <p className="mt-0.5 text-xs text-slate-500 break-words">Haz clic aquí y pega (Ctrl+V) un recorte o sube un PNG/WebP.</p>
+                <p className="mt-0.5 text-xs text-slate-500 break-words">Pega (Ctrl+V) un recorte o sube un PNG/JPG/WebP. Se comprime automáticamente.</p>
               </div>
 
-              {question.imagen_url ? (
+              {displayImageUrl ? (
                 <div className="mt-2 space-y-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={question.imagen_url} alt={`Gráfico pregunta ${question.numero_pregunta}`} className="max-h-32 w-full rounded-lg border border-slate-200 bg-white object-contain" />
-                  <button type="button" onClick={() => onUpdateQuestion(question.tempId, { imagen_url: null })} className="min-h-[44px] w-full rounded-xl border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50">
-                    Quitar imagen
-                  </button>
+                  <div className="relative">
+                    <ResilientImage
+                      key={displayImageUrl}
+                      src={displayImageUrl}
+                      alt={`Gráfico pregunta ${question.numero_pregunta}`}
+                      className="max-h-32 w-full rounded-lg border border-slate-200 bg-white object-contain"
+                      fallbackClassName="max-h-32 w-full"
+                      fallbackText="No se pudo mostrar la imagen"
+                    />
+                    {isUploadingImage ? (
+                      <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2 py-1 text-[10px] font-bold text-white">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>Subiendo...</span>
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {imageError ? (
+                    <p role="alert" className="text-xs font-semibold text-red-600 break-words">
+                      {imageError}
+                    </p>
+                  ) : null}
+
+                  {isUploadingImage ? (
+                    <p className="text-center text-[11px] font-semibold text-slate-500">
+                      Comprimiendo y subiendo...
+                    </p>
+                  ) : (
+                    <div className="flex gap-2">
+                      <label className="flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                        <ImagePlus className="h-4 w-4 text-brand" />
+                        <span>{question.imagen_url ? "Cambiar" : "Reintentar"}</span>
+                        <input
+                          type="file"
+                          accept="image/webp,image/png,image/jpeg"
+                          onChange={(event) => onImageInputChange(question.tempId, event)}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveImage(question.tempId)}
+                        className="min-h-[40px] flex-1 rounded-xl border border-red-200 bg-white px-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        Quitar imagen
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
-                <label className="mt-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
-                  <ImagePlus className="h-4 w-4 text-brand" />
-                  <span>{isUploadingImage ? "Subiendo..." : "Subir imagen"}</span>
-                  <input type="file" accept="image/webp,image/png,image/jpeg" disabled={isUploadingImage} onChange={(event) => onImageInputChange(question.tempId, event)} className="hidden" />
-                </label>
+                <div className="mt-2 space-y-2">
+                  <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100">
+                    {isUploadingImage ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-brand" />
+                    ) : (
+                      <ImagePlus className="h-4 w-4 text-brand" />
+                    )}
+                    <span>{isUploadingImage ? "Subiendo..." : "Subir imagen"}</span>
+                    <input
+                      type="file"
+                      accept="image/webp,image/png,image/jpeg"
+                      disabled={isUploadingImage}
+                      onChange={(event) => onImageInputChange(question.tempId, event)}
+                      className="hidden"
+                    />
+                  </label>
+                  {imageError ? (
+                    <p role="alert" className="text-xs font-semibold text-red-600 break-words">
+                      {imageError}
+                    </p>
+                  ) : null}
+                </div>
               )}
             </div>
           </div>
@@ -462,7 +548,9 @@ export function PdfDropzoneParser({
     useState<PuntajesActitudinales>({ ...DEFAULT_ACTITUDINAL_PUNTAJES });
   const [searchTerm, setSearchTerm] = useState("");
   const [filterBlockId, setFilterBlockId] = useState("ALL");
-  const [uploadingImageFor, setUploadingImageFor] = useState<string | null>(null);
+  const [uploadingImages, setUploadingImages] = useState<Record<string, boolean>>({});
+  const [imagePreviewById, setImagePreviewById] = useState<Record<string, string>>({});
+  const [imageErrorById, setImageErrorById] = useState<Record<string, string>>({});
   const [confirmClearQuestions, setConfirmClearQuestions] = useState(false);
   const [confirmClearKeys, setConfirmClearKeys] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -472,6 +560,21 @@ export function PdfDropzoneParser({
   useEffect(() => {
     questionsRef.current = questions;
   }, [questions]);
+
+  const imagePreviewRef = useRef(imagePreviewById);
+  useEffect(() => {
+    imagePreviewRef.current = imagePreviewById;
+  }, [imagePreviewById]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of Object.values(imagePreviewRef.current)) {
+        if (url.startsWith("blob:")) {
+          URL.revokeObjectURL(url);
+        }
+      }
+    };
+  }, []);
 
   const defaultBlockId = bloques[0]?.tempId ?? "";
   const effectiveRangeBlockId =
@@ -753,6 +856,28 @@ export function PdfDropzoneParser({
         delete next[tempId];
         return next;
       });
+      setImagePreviewById((prev) => {
+        const url = prev[tempId];
+        if (url?.startsWith("blob:")) {
+          URL.revokeObjectURL(url);
+        }
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
+      setImageErrorById((prev) => {
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
+      setUploadingImages((prev) => {
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
     },
     [onChangeQuestions]
   );
@@ -919,6 +1044,16 @@ export function PdfDropzoneParser({
     onChangeQuestions([]);
     setConfirmClearQuestions(false);
     setErrorMessage(null);
+    setImagePreviewById((prev) => {
+      for (const url of Object.values(prev)) {
+        if (url.startsWith("blob:")) {
+          URL.revokeObjectURL(url);
+        }
+      }
+      return {};
+    });
+    setImageErrorById({});
+    setUploadingImages({});
     setStatusMessage(
       "Se vaciaron todas las preguntas cargadas. El tÃ­tulo, horarios y pesos se mantienen intactos."
     );
@@ -942,33 +1077,55 @@ export function PdfDropzoneParser({
   }
 
   const uploadImageToStorage = useCallback(
-    async (tempId: string, file: File) => {
-      if (!file.type.startsWith("image/")) {
-        setErrorMessage("Solo se permiten archivos de imagen (WebP, PNG, JPG).");
+    async (tempId: string, source: File | Blob) => {
+      const sourceType = (source.type || "").toLowerCase();
+      if (!sourceType.startsWith("image/")) {
+        setImageErrorById((prev) => ({
+          ...prev,
+          [tempId]: "Solo se permiten archivos de imagen (WebP, PNG, JPG).",
+        }));
         return;
       }
 
+      const objectUrl = URL.createObjectURL(source);
+      setImagePreviewById((prev) => {
+        const previousUrl = prev[tempId];
+        if (previousUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(previousUrl);
+        }
+        return { ...prev, [tempId]: objectUrl };
+      });
+      setImageErrorById((prev) => {
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
       setErrorMessage(null);
-      setUploadingImageFor(tempId);
+      setUploadingImages((prev) => ({ ...prev, [tempId]: true }));
 
       try {
+        const compressedFile = await compressImageForUpload(source);
         const supabase = createClient();
-        const extension = file.name.split(".").pop()?.toLowerCase() || "png";
+        const extension =
+          compressedFile.name.split(".").pop()?.toLowerCase() || "webp";
         const filePath = `simulacros/${Date.now()}-${Math.random()
           .toString(36)
           .slice(2, 8)}.${extension}`;
 
         const { error: uploadError } = await supabase.storage
           .from("preguntas-img")
-          .upload(filePath, file, {
+          .upload(filePath, compressedFile, {
             cacheControl: "3600",
+            contentType: compressedFile.type,
             upsert: false,
           });
 
         if (uploadError) {
-          setErrorMessage(
-            `No se pudo subir la imagen al bucket 'preguntas-img': ${uploadError.message}`
-          );
+          setImageErrorById((prev) => ({
+            ...prev,
+            [tempId]: `No se pudo subir la imagen al bucket 'preguntas-img': ${uploadError.message}`,
+          }));
           return;
         }
 
@@ -977,14 +1134,49 @@ export function PdfDropzoneParser({
           .getPublicUrl(filePath);
 
         handleUpdateQuestion(tempId, { imagen_url: publicUrlData.publicUrl });
+        setImagePreviewById((prev) => {
+          const previousUrl = prev[tempId];
+          if (previousUrl?.startsWith("blob:")) {
+            URL.revokeObjectURL(previousUrl);
+          }
+          return { ...prev, [tempId]: publicUrlData.publicUrl };
+        });
         setStatusMessage("Imagen adjuntada correctamente a la pregunta.");
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : "Error subiendo imagen.";
-        setErrorMessage(msg);
+        setImageErrorById((prev) => ({ ...prev, [tempId]: msg }));
       } finally {
-        setUploadingImageFor(null);
+        setUploadingImages((prev) => {
+          if (!(tempId in prev)) return prev;
+          const next = { ...prev };
+          delete next[tempId];
+          return next;
+        });
       }
+    },
+    [handleUpdateQuestion]
+  );
+
+  const handleRemoveImage = useCallback(
+    (tempId: string) => {
+      setImagePreviewById((prev) => {
+        const previousUrl = prev[tempId];
+        if (previousUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(previousUrl);
+        }
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
+      setImageErrorById((prev) => {
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      });
+      handleUpdateQuestion(tempId, { imagen_url: null });
     },
     [handleUpdateQuestion]
   );
@@ -1001,7 +1193,7 @@ export function PdfDropzoneParser({
   );
 
   const handleImagePaste = useCallback(
-    (tempId: string, event: ClipboardEvent<HTMLDivElement>) => {
+    (tempId: string, event: ClipboardEvent<HTMLElement>) => {
       const items = event.clipboardData?.items;
       if (!items) return;
 
@@ -1492,9 +1684,12 @@ export function PdfDropzoneParser({
                 isExpanded={Boolean(expandedIds[question.tempId])}
                 bloques={bloques}
                 defaultBlockId={defaultBlockId}
-                isUploadingImage={uploadingImageFor === question.tempId}
+                isUploadingImage={Boolean(uploadingImages[question.tempId])}
+                imagePreviewUrl={imagePreviewById[question.tempId] ?? null}
+                imageError={imageErrorById[question.tempId] ?? null}
                 onToggleExpand={handleToggleExpand}
                 onUpdateQuestion={handleUpdateQuestion}
+                onRemoveImage={handleRemoveImage}
                 onUpdateAlternative={handleUpdateAlternative}
                 onToggleActitudinal={handleToggleQuestionActitudinal}
                 onUpdateActitudinalScore={handleUpdateActitudinalScore}
