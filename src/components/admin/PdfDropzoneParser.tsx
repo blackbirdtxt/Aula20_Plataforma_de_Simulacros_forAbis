@@ -652,7 +652,7 @@ export function PdfDropzoneParser({
 
       if (accumulated.length === 0) {
         setErrorMessage(
-          "No se detectaron preguntas con numeraciÃ³n (ej. '1. ...' o '1) ...'). Si el PDF es escaneado como imagen, puedes aÃ±adir preguntas manualmente o pegar texto."
+          "No se detectaron preguntas con numeración (ej. '1. ...' o '1) ...'). Si el PDF es escaneado como imagen, puedes añadir preguntas manualmente o pegar texto."
         );
         return;
       }
@@ -702,7 +702,7 @@ export function PdfDropzoneParser({
     const detectedCount = Object.keys(clavesMap).length;
     if (detectedCount === 0) {
       setErrorMessage(
-        `No se detectaron claves vÃ¡lidas (ej. '1. A', '4:B' o '1 algebra B') en ${sourceLabel}.`
+        `No se detectaron claves válidas (ej. '1. A', '4:B' o '1 algebra B') en ${sourceLabel}.`
       );
       return;
     }
@@ -744,7 +744,7 @@ export function PdfDropzoneParser({
     setErrorMessage(null);
     const courseNote =
       coursesAssigned > 0
-        ? ` y se asignÃ³ curso en ${coursesAssigned} pregunta(s)`
+        ? ` y se asignó curso en ${coursesAssigned} pregunta(s)`
         : "";
     setStatusMessage(
       `Se detectaron ${detectedCount} claves en ${sourceLabel}, se cruzaron ${matchedCount} pregunta(s)${courseNote}.`
@@ -753,7 +753,7 @@ export function PdfDropzoneParser({
 
   async function processKeysFile(file: File) {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
-      setErrorMessage("El archivo de claves debe tener extensiÃ³n .pdf.");
+      setErrorMessage("El archivo de claves debe tener extensión .pdf.");
       return;
     }
 
@@ -961,7 +961,7 @@ export function PdfDropzoneParser({
     const start = Number.parseInt(rangeStart, 10);
     const end = Number.parseInt(rangeEnd, 10);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
-      setErrorMessage("Ingresa un rango vÃ¡lido (ej. desde 1 hasta 10).");
+      setErrorMessage("Ingresa un rango válido (ej. desde 1 hasta 10).");
       return;
     }
 
@@ -994,8 +994,8 @@ export function PdfDropzoneParser({
     setErrorMessage(null);
     setStatusMessage(
       enabled
-        ? `Modo Actitudinal UNMSM aplicado a ${updatedCount} pregunta(s) (P${start}â€“P${end}).`
-        : `Modo Actitudinal removido de ${updatedCount} pregunta(s) (P${start}â€“P${end}).`
+        ? `Modo Actitudinal UNMSM aplicado a ${updatedCount} pregunta(s) (P${start}–P${end}).`
+        : `Modo Actitudinal removido de ${updatedCount} pregunta(s) (P${start}–P${end}).`
     );
   }
 
@@ -1003,7 +1003,7 @@ export function PdfDropzoneParser({
     const start = Number.parseInt(rangeStart, 10);
     const end = Number.parseInt(rangeEnd, 10);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
-      setErrorMessage("Ingresa un rango vÃ¡lido (ej. desde 1 hasta 30).");
+      setErrorMessage("Ingresa un rango válido (ej. desde 1 hasta 30).");
       return;
     }
     if (!effectiveRangeBlockId) {
@@ -1055,7 +1055,7 @@ export function PdfDropzoneParser({
     setImageErrorById({});
     setUploadingImages({});
     setStatusMessage(
-      "Se vaciaron todas las preguntas cargadas. El tÃ­tulo, horarios y pesos se mantienen intactos."
+      "Se vaciaron todas las preguntas cargadas. El título, horarios y pesos se mantienen intactos."
     );
   }
 
@@ -1219,7 +1219,7 @@ export function PdfDropzoneParser({
             Importador PDF y Editor de Preguntas
           </h2>
           <p className="mt-1 text-sm text-slate-600 break-words">
-            Arrastra uno o varios exÃ¡menes PDF para combinarlos, carga el PDF de
+            Arrastra uno o varios exámenes PDF para combinarlos, carga el PDF de
             claves y verifica cada pregunta antes de guardar.
           </p>
         </div>
@@ -1261,7 +1261,7 @@ export function PdfDropzoneParser({
                 type="text"
                 value={customOrigin}
                 onChange={(event) => setCustomOrigin(event.target.value)}
-                placeholder="Ej. CEPRE 2026-1 (si lo dejas vacÃ­o usa el nombre del PDF)"
+                placeholder="Ej. CEPRE 2026-1 (si lo dejas vacío usa el nombre del PDF)"
                 className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
               />
             </div>
@@ -1275,7 +1275,7 @@ export function PdfDropzoneParser({
                   rows={3}
                   value={questionPasteText}
                   onChange={(event) => setQuestionPasteText(event.target.value)}
-                  placeholder={"1. Enunciado...\nA) OpciÃ³n A\nB) OpciÃ³n B..."}
+                  placeholder={"1. Enunciado...\nA) Opción A\nB) Opción B..."}
                   className="min-h-[76px] flex-1 resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
                 />
                 <button
@@ -1333,10 +1333,10 @@ export function PdfDropzoneParser({
               <span>2. PDF Oficial de Claves</span>
             </div>
             <p className="mt-1 text-xs text-slate-600 break-words">
-              Detecta automÃ¡ticamente pares directos (<code>1. A</code>,{" "}
+              Detecta automáticamente pares directos (<code>1. A</code>,{" "}
               <code>4:B</code>) y filas tabulares con curso (
               <code>1 algebra B</code>, <code>31 Log. Mat A</code>) para
-              cruzarlas por nÃºmero de pregunta.
+              cruzarlas por número de pregunta.
             </p>
 
             <div className="mt-3">
@@ -1403,9 +1403,9 @@ export function PdfDropzoneParser({
         </div>
       ) : null}
 
-      {/* Barra de Herramientas de VerificaciÃ³n y EdiciÃ³n RÃ¡pida */}
+      {/* Barra de Herramientas de Verificación y Edición Rápida */}
       <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-        {/* Fila superior: TÃ­tulo + contador a la izquierda, 4 botones en fila horizontal a la derecha */}
+        {/* Fila superior: Título + contador a la izquierda, 4 botones en fila horizontal a la derecha */}
         <div className="flex flex-col gap-3 border-b border-slate-200 pb-3.5 lg:flex-row lg:items-center lg:justify-between dark:border-slate-700">
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -1439,7 +1439,7 @@ export function PdfDropzoneParser({
             {confirmClearKeys ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 dark:border-amber-700 dark:bg-amber-950/50">
                 <span className="text-xs font-bold text-amber-950 dark:text-amber-200">
-                  Â¿Limpiar claves?
+                  ¿Limpiar claves?
                 </span>
                 <button
                   type="button"
@@ -1474,7 +1474,7 @@ export function PdfDropzoneParser({
             {confirmClearQuestions ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1 dark:border-red-800 dark:bg-red-950/50">
                 <span className="text-xs font-bold text-red-900 dark:text-red-200">
-                  Â¿Vaciar {questions.length} preguntas?
+                  ¿Vaciar {questions.length} preguntas?
                 </span>
                 <button
                   type="button"
@@ -1508,7 +1508,7 @@ export function PdfDropzoneParser({
           </div>
         </div>
 
-        {/* Fila siguiente: Controles de asignaciÃ³n de rango alineados en barra de ancho completo */}
+        {/* Fila siguiente: Controles de asignación de rango alineados en barra de ancho completo */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4 sm:items-end">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -1567,15 +1567,15 @@ export function PdfDropzoneParser({
               <p className="flex items-center gap-1.5 text-xs font-bold text-amber-950 dark:text-amber-200">
                 <Award className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                 <span>
-                  Actitudinal por Rango (UNMSM, ej. P{rangeStart || "1"}â€“P
-                  {rangeEnd || "10"} Â· 0 pts en contra)
+                  Actitudinal por Rango (UNMSM, ej. P{rangeStart || "1"}–P
+                  {rangeEnd || "10"} · 0 pts en contra)
                 </span>
               </p>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {CLAVE_OPTIONS.map((clave) => (
                   <div key={clave}>
                     <label className="mb-0.5 block text-[11px] font-bold text-amber-900 dark:text-amber-200">
-                      OpciÃ³n {clave}
+                      Opción {clave}
                     </label>
                     <input
                       type="number"
@@ -1602,7 +1602,7 @@ export function PdfDropzoneParser({
                 onClick={() => handleApplyActitudinalByRange(true)}
                 className="min-h-[44px] rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-amber-600/50"
               >
-                Aplicar Actitudinal (P{rangeStart || "1"}â€“P{rangeEnd || "10"})
+                Aplicar Actitudinal (P{rangeStart || "1"}–P{rangeEnd || "10"})
               </button>
               <button
                 type="button"
@@ -1663,12 +1663,12 @@ export function PdfDropzoneParser({
         </div>
       </div>
 
-      {/* Lista Editable de VerificaciÃ³n */}
+      {/* Lista Editable de Verificación */}
       {filteredQuestions.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600 break-words">
           {questions.length === 0
-            ? "AÃºn no hay preguntas cargadas. Arrastra un PDF de examen o agrega una pregunta manualmente."
-            : "Ninguna pregunta coincide con el filtro de bÃºsqueda actual."}
+            ? "Aún no hay preguntas cargadas. Arrastra un PDF de examen o agrega una pregunta manualmente."
+            : "Ninguna pregunta coincide con el filtro de búsqueda actual."}
         </div>
       ) : (
         <div className="mt-5 space-y-4">

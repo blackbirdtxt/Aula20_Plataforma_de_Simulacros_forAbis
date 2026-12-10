@@ -45,6 +45,29 @@ const FOLDER_COLORS = [
   { label: "Violeta", value: "#7c3aed" },
 ];
 
+const LOAD_TIMEOUT_MS = 8000;
+const CONNECTION_RETRY_DELAY_MS = 3000;
+
+function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(
+        new Error("Tiempo de espera agotado al contactar con el servidor.")
+      );
+    }, ms);
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 function toLocalDateKey(isoDate: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return "";
@@ -131,6 +154,7 @@ export default function AdminDashboardPage() {
   const [simulacros, setSimulacros] = useState<SimulacroWithStats[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -177,12 +201,33 @@ export default function AdminDashboardPage() {
     if (!silent) {
       setIsLoading(true);
     }
+    setLoadError(null);
     setErrorMessage(null);
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+
+      const authResult = await withTimeout(
+        supabase.auth.getUser(),
+        LOAD_TIMEOUT_MS
+      );
+
+      if (authResult.error) {
+        const raw = authResult.error.message?.toLowerCase() ?? "";
+        const isSessionError =
+          raw.includes("jwt") ||
+          raw.includes("refresh") ||
+          raw.includes("expired") ||
+          raw.includes("session") ||
+          authResult.error.status === 401;
+        setLoadError(
+          isSessionError
+            ? "Tu sesión expiró o no pudo validarse. Vuelve a iniciar sesión para continuar."
+            : `No se pudo verificar tu sesión: ${authResult.error.message}`
+        );
+        return;
+      }
+
+      const user = authResult.data.user;
 
       setUserId(user?.id ?? null);
       setUserEmail(user?.email ?? null);
@@ -209,8 +254,8 @@ export default function AdminDashboardPage() {
             .order("nombre", { ascending: true })
         : Promise.resolve({ data: [] as CarpetaSimulacro[], error: null });
 
-      const [{ data, error }, { data: avisosData }, carpetasRes] =
-        await Promise.all([
+      const [simulacrosRes, avisosRes, carpetasRes] = await withTimeout(
+        Promise.all([
           query,
           supabase
             .from("avisos_globales")
@@ -218,23 +263,30 @@ export default function AdminDashboardPage() {
             .eq("activo", true)
             .order("created_at", { ascending: false }),
           carpetasPromise,
-        ]);
+        ]),
+        LOAD_TIMEOUT_MS
+      );
 
-      if (error) {
-        setErrorMessage(`Error cargando simulacros: ${error.message}`);
+      const firstError =
+        simulacrosRes.error || avisosRes.error || carpetasRes.error;
+
+      if (firstError) {
+        setLoadError(
+          `No pudimos cargar tus simulacros y carpetas: ${firstError.message}`
+        );
         return;
       }
 
-      setSimulacros(data ?? []);
-      setAvisosActivos(avisosData ?? []);
-      if (!carpetasRes.error && carpetasRes.data) {
-        setCarpetas(carpetasRes.data);
-      }
+      setSimulacros(simulacrosRes.data ?? []);
+      setAvisosActivos(avisosRes.data ?? []);
+      setCarpetas(carpetasRes.data ?? []);
       setNowMs(Date.now());
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Error de conexión con Supabase.";
-      setErrorMessage(msg);
+        err instanceof Error
+          ? err.message
+          : "Error de conexión con Supabase.";
+      setLoadError(msg);
     } finally {
       if (!silent) {
         setIsLoading(false);
@@ -255,6 +307,15 @@ export default function AdminDashboardPage() {
       window.clearInterval(interval);
     };
   }, [loadSimulacros]);
+
+  // Reintento automático cuando falla la conexión con Supabase
+  useEffect(() => {
+    if (!loadError) return;
+    const retryTimer = window.setTimeout(() => {
+      void loadSimulacros(true);
+    }, CONNECTION_RETRY_DELAY_MS);
+    return () => window.clearTimeout(retryTimer);
+  }, [loadError, loadSimulacros]);
 
   // Suscripción Realtime a entregas_alumnos y simulacros
   useEffect(() => {
@@ -886,6 +947,33 @@ export default function AdminDashboardPage() {
           </div>
         </section>
 
+        {loadError ? (
+          <div
+            role="alert"
+            className="mb-5 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 sm:flex-row sm:items-start"
+          >
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300" />
+            <div className="min-w-0 flex-1">
+              <p className="font-bold">Problema de conexión con el servidor</p>
+              <p className="mt-0.5 break-words">{loadError}</p>
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                Reintentando automáticamente en 3 segundos...
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadSimulacros()}
+              disabled={isLoading}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-400 bg-white px-4 text-sm font-bold text-amber-900 transition-opacity hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-100"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+              />
+              <span>Reintentar conexión</span>
+            </button>
+          </div>
+        ) : null}
+
         {errorMessage ? (
           <div
             role="alert"
@@ -905,6 +993,7 @@ export default function AdminDashboardPage() {
             <div className="h-36 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900" />
           </div>
         ) : simulacros.length === 0 ? (
+          loadError ? null : (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center shadow-xs dark:border-slate-700 dark:bg-slate-900">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
               <GraduationCap className="h-7 w-7" />
@@ -924,6 +1013,7 @@ export default function AdminDashboardPage() {
               <span>Crear Primer Simulacro</span>
             </Link>
           </div>
+          )
         ) : (
           <div className="space-y-4">
             {/* Barra de Carpetas estilo Google Classroom */}

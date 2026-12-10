@@ -4,19 +4,25 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Activity,
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
   BarChart3,
   CheckCircle2,
   Crown,
+  Database,
   Eye,
+  ExternalLink,
   FileEdit,
+  GitBranch,
+  HardDrive,
   Inbox,
   Megaphone,
   MessageCircle,
   RefreshCw,
   Send,
+  Server,
   ShieldCheck,
   Trash2,
   Users,
@@ -33,12 +39,84 @@ import type {
   Simulacro,
 } from "@/types/database";
 
-type SuperadminTab = "resumen" | "tutores" | "auditoria" | "buzon";
+type SuperadminTab = "resumen" | "tutores" | "auditoria" | "buzon" | "system";
 
 type EntregaMini = {
   id: string;
   simulacro_id: string;
 };
+
+type ServiceStatus = "operational" | "degraded" | "down";
+
+type StatusCheck = {
+  status: ServiceStatus;
+  latencyMs: number | null;
+  message: string;
+};
+
+type ExternalCheck = StatusCheck & { url: string };
+
+type SystemStatusResponse = {
+  checkedAt: string;
+  database: StatusCheck;
+  storage: StatusCheck & { bucket: string };
+  external: {
+    github: ExternalCheck;
+    vercel: ExternalCheck;
+    supabase: ExternalCheck;
+  };
+  deployment: {
+    env: string | null;
+    region: string | null;
+    commitSha: string | null;
+    commitShort: string | null;
+    commitMessage: string | null;
+    url: string | null;
+  };
+};
+
+const STATUS_META: Record<
+  ServiceStatus,
+  { label: string; dot: string; badge: string }
+> = {
+  operational: {
+    label: "Operativo",
+    dot: "bg-emerald-500",
+    badge:
+      "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200",
+  },
+  degraded: {
+    label: "Degradado",
+    dot: "bg-amber-500",
+    badge:
+      "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+  },
+  down: {
+    label: "Caído",
+    dot: "bg-red-500",
+    badge:
+      "border-red-300 bg-red-100 text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200",
+  },
+};
+
+function formatLatency(latencyMs: number | null): string {
+  return typeof latencyMs === "number" ? `${latencyMs} ms` : "—";
+}
+
+function formatCheckedAt(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return new Intl.DateTimeFormat("es-PE", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(date);
+}
+
+function worstStatus(...statuses: ServiceStatus[]): ServiceStatus {
+  if (statuses.includes("down")) return "down";
+  if (statuses.includes("degraded")) return "degraded";
+  return "operational";
+}
 
 const ESTADOS_FEEDBACK: EstadoFeedback[] = [
   "Pendiente",
@@ -67,6 +145,13 @@ export default function SuperadminPage() {
   const [entregas, setEntregas] = useState<EntregaMini[]>([]);
   const [feedbacks, setFeedbacks] = useState<FeedbackTutor[]>([]);
   const [avisos, setAvisos] = useState<AvisoGlobal[]>([]);
+
+  const [systemStatus, setSystemStatus] = useState<SystemStatusResponse | null>(
+    null
+  );
+  const [isLoadingStatus, setIsLoadingStatus] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [autoRefreshStatus, setAutoRefreshStatus] = useState(false);
 
   const [savingTutorId, setSavingTutorId] = useState<string | null>(null);
   const [draftResponses, setDraftResponses] = useState<Record<string, string>>(
@@ -165,6 +250,42 @@ export default function SuperadminPage() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [loadAllData]);
+
+  const loadSystemStatus = useCallback(async () => {
+    setIsLoadingStatus(true);
+    setStatusError(null);
+    try {
+      const response = await fetch("/api/admin/system-status", {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          body?.error ?? `El monitor respondió con estado ${response.status}.`
+        );
+      }
+      const data = (await response.json()) as SystemStatusResponse;
+      setSystemStatus(data);
+    } catch (err) {
+      setStatusError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo consultar el estado del sistema."
+      );
+    } finally {
+      setIsLoadingStatus(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "system" || !autoRefreshStatus) return;
+    const timer = window.setInterval(() => {
+      void loadSystemStatus();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [activeTab, autoRefreshStatus, loadSystemStatus]);
 
   // Cálculos de métricas por tutor y por simulacro
   const stats = useMemo(() => {
@@ -454,6 +575,7 @@ export default function SuperadminPage() {
             { id: "tutores" as const, label: `Gestión de Tutores (${tutores.length})`, icon: Users },
             { id: "auditoria" as const, label: `Auditoría Global (${simulacros.length})`, icon: Eye },
             { id: "buzon" as const, label: `Buzón y Avisos (${feedbacks.length})`, icon: Inbox },
+            { id: "system" as const, label: "Estado del Sistema", icon: Activity },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -461,7 +583,12 @@ export default function SuperadminPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id === "system") {
+                    void loadSystemStatus();
+                  }
+                }}
                 className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors ${
                   active
                     ? "bg-brand text-white shadow-xs"
@@ -1024,6 +1151,323 @@ export default function SuperadminPage() {
                 </div>
               </div>
             </section>
+          </div>
+        ) : null}
+
+        {/* TAB 5: ESTADO DEL SISTEMA */}
+        {activeTab === "system" ? (
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                    <Activity className="h-5 w-5 text-brand" />
+                    Monitor de Infraestructura en Vivo
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {systemStatus
+                      ? `Última verificación: ${formatCheckedAt(
+                          systemStatus.checkedAt
+                        )}`
+                      : "Sin verificaciones recientes."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={autoRefreshStatus}
+                      onChange={(event) =>
+                        setAutoRefreshStatus(event.target.checked)
+                      }
+                      className="h-4 w-4 rounded border-slate-300"
+                    />
+                    <span>Auto-actualizar cada 30 s</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void loadSystemStatus()}
+                    disabled={isLoadingStatus}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${
+                        isLoadingStatus ? "animate-spin" : ""
+                      }`}
+                    />
+                    <span>
+                      {isLoadingStatus ? "Verificando..." : "Verificar ahora"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {statusError ? (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+                >
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                  <p className="break-words">{statusError}</p>
+                </div>
+              ) : null}
+            </section>
+
+            {isLoadingStatus && !systemStatus ? (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                <div className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                <div className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+              </div>
+            ) : systemStatus ? (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {/* Aplicación / Vercel */}
+                {(() => {
+                  const meta = STATUS_META[systemStatus.external.vercel.status];
+                  const deployment = systemStatus.deployment;
+                  return (
+                    <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
+                            <Server className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">
+                              Aplicación / Vercel
+                            </h3>
+                            <p className="text-[11px] text-slate-500">
+                              Despliegue actual
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.badge}`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${meta.dot}`}
+                          />
+                          {meta.label}
+                        </span>
+                      </div>
+
+                      <dl className="mt-4 space-y-1.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="text-slate-500">Entorno</dt>
+                          <dd className="font-mono font-semibold text-slate-800">
+                            {deployment.env ?? "local / desconocido"}
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="text-slate-500">Región</dt>
+                          <dd className="font-mono font-semibold text-slate-800">
+                            {deployment.region ?? "—"}
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="text-slate-500">Commit activo</dt>
+                          <dd className="font-mono font-semibold text-slate-800">
+                            {deployment.commitShort ?? "—"}
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <dt className="shrink-0 text-slate-500">Mensaje</dt>
+                          <dd className="max-w-[60%] text-right font-medium text-slate-700 break-words">
+                            {deployment.commitMessage ?? "Sin mensaje de commit"}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-800">
+                            Status page Vercel
+                          </span>
+                          <span className="font-mono text-xs font-bold text-slate-700">
+                            {formatLatency(
+                              systemStatus.external.vercel.latencyMs
+                            )}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600 break-words">
+                          {systemStatus.external.vercel.message}
+                        </p>
+                      </div>
+
+                      {deployment.url ? (
+                        <a
+                          href={`https://${deployment.url}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                        >
+                          Ver despliegue activo
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : null}
+                    </section>
+                  );
+                })()}
+
+                {/* Supabase: BD y Storage */}
+                {(() => {
+                  const overall = worstStatus(
+                    systemStatus.database.status,
+                    systemStatus.storage.status,
+                    systemStatus.external.supabase.status
+                  );
+                  const meta = STATUS_META[overall];
+                  return (
+                    <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                            <Database className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">
+                              Supabase
+                            </h3>
+                            <p className="text-[11px] text-slate-500">
+                              Base de datos y Storage
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.badge}`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${meta.dot}`}
+                          />
+                          {meta.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 space-y-2">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                              <Database className="h-3.5 w-3.5 text-slate-500" />
+                              Base de datos
+                            </span>
+                            <span className="font-mono text-xs font-bold text-slate-700">
+                              {formatLatency(systemStatus.database.latencyMs)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600 break-words">
+                            {systemStatus.database.message}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                              <HardDrive className="h-3.5 w-3.5 text-slate-500" />
+                              Storage · {systemStatus.storage.bucket}
+                            </span>
+                            <span className="font-mono text-xs font-bold text-slate-700">
+                              {formatLatency(systemStatus.storage.latencyMs)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600 break-words">
+                            {systemStatus.storage.message}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800">
+                              Status page Supabase
+                            </span>
+                            <span className="font-mono text-xs font-bold text-slate-700">
+                              {formatLatency(
+                                systemStatus.external.supabase.latencyMs
+                              )}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600 break-words">
+                            {systemStatus.external.supabase.message}
+                          </p>
+                        </div>
+                      </div>
+
+                      <a
+                        href={systemStatus.external.supabase.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                      >
+                        Ver status page de Supabase
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </section>
+                  );
+                })()}
+
+                {/* GitHub */}
+                {(() => {
+                  const meta = STATUS_META[systemStatus.external.github.status];
+                  return (
+                    <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800 text-white">
+                            <GitBranch className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">
+                              GitHub
+                            </h3>
+                            <p className="text-[11px] text-slate-500">
+                              Estado oficial de la plataforma
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.badge}`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${meta.dot}`}
+                          />
+                          {meta.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-800">
+                            Latencia de consulta
+                          </span>
+                          <span className="font-mono text-xs font-bold text-slate-700">
+                            {formatLatency(
+                              systemStatus.external.github.latencyMs
+                            )}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600 break-words">
+                          {systemStatus.external.github.message}
+                        </p>
+                      </div>
+
+                      <a
+                        href={systemStatus.external.github.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                      >
+                        Ver status page de GitHub
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </section>
+                  );
+                })()}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+                Pulsa &quot;Verificar ahora&quot; para consultar el estado de la
+                infraestructura.
+              </p>
+            )}
           </div>
         ) : null}
       </main>
