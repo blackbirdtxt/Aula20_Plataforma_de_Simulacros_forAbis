@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { BRAND_EVAL, BRAND_STUDIOS } from "@/lib/brand";
 import type {
   ConfiguracionPlataforma,
   EstadoCuentaTutor,
@@ -50,7 +51,7 @@ export type ThemePreset = {
 export const CONFIG_ROW_ID = "default";
 export const PLATFORM_CONFIG_CACHE_KEY = "platform_config_v2";
 export const SUPPORT_WHATSAPP_URL =
-  "https://wa.me/51944802270?text=Hola,%20necesito%20ayuda%20con%20la%20Plataforma%20de%20Simulacros";
+  "https://wa.me/51944802270?text=Hola,%20necesito%20ayuda%20con%20AbiBee%20Studios";
 export const AVATAR_BUCKET_NAME = "avatar-tutora";
 export const AVATAR_MAX_BYTES = 1024 * 1024; // 1 MB
 
@@ -74,8 +75,8 @@ export const DEFAULT_THEME_COLORS: ThemeColors = {
 };
 
 export const DEFAULT_BRAND_IDENTITY: BrandIdentityConfig = {
-  nombre_marca: "Plataforma de Simulacros",
-  subtitulo_marca: "Evaluación Virtual",
+  nombre_marca: BRAND_STUDIOS,
+  subtitulo_marca: `${BRAND_EVAL} · Evaluación Virtual`,
   mensaje_advertencia:
     "Lee atentamente las reglas anti-trampa antes de comenzar. Cualquier salida de la pestaña reinicia tu examen en la pregunta 1.",
   mensaje_exito:

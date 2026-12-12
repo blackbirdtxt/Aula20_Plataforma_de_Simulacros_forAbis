@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { PlatformConfigProvider } from "@/components/shared/PlatformConfigProvider";
+import { BRAND_EVAL, BRAND_STUDIOS } from "@/lib/brand";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -14,9 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Plataforma de Simulacros — Evaluación Virtual",
-  description:
-    "Plataforma de simulacros tipo admisión y evaluación virtual cronometrada.",
+  title: `${BRAND_EVAL} — Evaluación virtual`,
+  description: `${BRAND_EVAL} de ${BRAND_STUDIOS}: simulacros cronometrados, evaluación virtual y analítica académica.`,
+  applicationName: BRAND_STUDIOS,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

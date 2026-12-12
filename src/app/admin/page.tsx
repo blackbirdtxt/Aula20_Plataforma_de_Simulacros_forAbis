@@ -14,7 +14,6 @@ import {
   FileEdit,
   Folder,
   FolderPlus,
-  GraduationCap,
   Layers,
   LogOut,
   Megaphone,
@@ -30,9 +29,12 @@ import {
   X,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { LogoutOverlay } from "@/components/shared/LogoutOverlay";
+import { BeeMark } from "@/components/ui/BeeMark";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
 import { ensureTutorConfigRow } from "@/lib/platformConfig";
+import { BRAND_STUDIOS } from "@/lib/brand";
 import { createClient } from "@/lib/supabase/client";
 import type { AvisoGlobal, CarpetaSimulacro, Simulacro } from "@/types/database";
 
@@ -166,6 +168,7 @@ export default function AdminDashboardPage() {
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [avisosActivos, setAvisosActivos] = useState<AvisoGlobal[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -517,14 +520,8 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function handleSignOut() {
-    try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-    } finally {
-      router.replace("/admin/login");
-      router.refresh();
-    }
+  function handleSignOut() {
+    setIsLoggingOut(true);
   }
 
   async function handleCreateFolder(event: React.FormEvent) {
@@ -786,11 +783,11 @@ export default function AdminDashboardPage() {
         <header className="border-b border-slate-200 bg-app-surface/95 px-4 py-3 dark:border-slate-800">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white">
-                <GraduationCap className="h-5 w-5" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+                <BeeMark className="h-7 w-7" />
               </div>
               <span className="text-base font-bold text-app-text">
-                {config.nombre_marca}
+                {BRAND_STUDIOS}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -807,7 +804,7 @@ export default function AdminDashboardPage() {
           </div>
         </header>
 
-        <main className="mx-auto flex max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
+        <main className="gpu-smooth animate-page-enter mx-auto flex max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
             <ShieldAlert className="h-8 w-8" />
           </div>
@@ -833,13 +830,20 @@ export default function AdminDashboardPage() {
             <WhatsappSupportButton label="Renovar / Soporte Técnico (WhatsApp)" />
           </div>
         </main>
+        <LogoutOverlay
+          open={isLoggingOut}
+          onFinished={() => {
+            router.replace("/login");
+            router.refresh();
+          }}
+        />
       </div>
     );
   }
 
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6">
+      <main className="gpu-smooth animate-page-enter mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6">
         {avisosActivos.length > 0 ? (
           <div className="mb-6 space-y-2.5">
             {avisosActivos.map((aviso) => (
@@ -883,7 +887,7 @@ export default function AdminDashboardPage() {
             </button>
             <Link
               href="/admin/crear"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white transition-opacity hover:bg-brand-hover"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" />
               <span>Nuevo Simulacro</span>
@@ -996,7 +1000,7 @@ export default function AdminDashboardPage() {
           loadError ? null : (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center shadow-xs dark:border-slate-700 dark:bg-slate-900">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
-              <GraduationCap className="h-7 w-7" />
+              <BeeMark className="h-10 w-10" animatedWings />
             </div>
             <h2 className="mt-4 text-lg font-bold text-slate-900 dark:text-slate-100">
               Todavía no has creado ningún simulacro
@@ -1007,7 +1011,7 @@ export default function AdminDashboardPage() {
             </p>
             <Link
               href="/admin/crear"
-              className="mt-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white transition-opacity hover:bg-brand-hover"
+              className="mt-6 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" />
               <span>Crear Primer Simulacro</span>
@@ -1197,7 +1201,7 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             ) : (
-              filteredSimulacros.map((simulacro, index) => {
+              filteredSimulacros.map((simulacro) => {
                 const status = getSimulacroStatus(
                   simulacro.fecha_inicio,
                   simulacro.duracion_minutos,
@@ -1215,9 +1219,7 @@ export default function AdminDashboardPage() {
               return (
                 <article
                   key={simulacro.id}
-                  className={`card-hover-lift rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-brand-border dark:border-slate-800 dark:bg-slate-900 ${
-                    index < 8 ? "animate-fade-in-up" : ""
-                  }`}
+                  className="gpu-smooth card-hover-lift animate-card-reveal rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-transform duration-150 hover:border-brand-border active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex flex-col gap-4">
                     {/* Fila superior: estado, sistema de calificación y contador */}
@@ -1677,6 +1679,13 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       ) : null}
+      <LogoutOverlay
+        open={isLoggingOut}
+        onFinished={() => {
+          router.replace("/login");
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

@@ -1934,7 +1934,11 @@ function PdfCropModal({
 
   useEffect(() => {
     if (!targetQuestionId && questions[0]) {
-      setTargetQuestionId(questions[0].tempId);
+      const firstQuestionId = questions[0].tempId;
+      const timer = window.setTimeout(() => {
+        setTargetQuestionId(firstQuestionId);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [questions, targetQuestionId]);
 

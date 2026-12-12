@@ -10,8 +10,8 @@ import {
   ShieldAlert,
   User,
 } from "lucide-react";
-import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
-import { TutorAvatar } from "@/components/shared/TutorAvatar";
+import { BeeMark } from "@/components/ui/BeeMark";
+import { BRAND_EVAL } from "@/lib/brand";
 import { createClient } from "@/lib/supabase/client";
 import type { PadronHabilitado, Simulacro } from "@/types/database";
 
@@ -30,7 +30,6 @@ export function StudentLoginForm({
   simulacro,
   onAuthenticated,
 }: StudentLoginFormProps) {
-  const { config } = usePlatformConfig();
   const [dniCodigo, setDniCodigo] = useState("");
   const [nombreCompleto, setNombreCompleto] = useState("");
   const [aulaTurno, setAulaTurno] = useState("");
@@ -159,15 +158,13 @@ export function StudentLoginForm({
 
   return (
     <div className="flex flex-1 flex-col justify-center px-4 py-6">
-      <div className="rounded-2xl border border-slate-200 bg-app-surface p-5 shadow-sm">
+      <div className="gpu-smooth animate-card-reveal rounded-2xl border border-slate-200 bg-app-surface p-5 shadow-sm">
         <div className="flex flex-col items-center text-center">
-          <TutorAvatar
-            estado={errorMessage ? "advertencia" : "exito"}
-            size="md"
-            className="mb-3"
-          />
+          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+            <BeeMark className="h-11 w-11" animatedWings />
+          </div>
           <span className="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-soft-text">
-            {config.nombre_marca} · {simulacro.area || "GENERAL"}
+            {BRAND_EVAL} · {simulacro.area || "GENERAL"}
           </span>
           <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 break-words">
             {simulacro.titulo}
@@ -289,7 +286,7 @@ export function StudentLoginForm({
           <button
             type="submit"
             disabled={isChecking}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-bold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-bold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span>
               {isChecking ? "Validando acceso..." : "Continuar al Simulacro"}

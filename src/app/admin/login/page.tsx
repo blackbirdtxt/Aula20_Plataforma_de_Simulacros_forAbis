@@ -6,14 +6,17 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  GraduationCap,
   Lock,
   LogIn,
   Mail,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
-import { TutorAvatar } from "@/components/shared/TutorAvatar";
+import { BeeMark } from "@/components/ui/BeeMark";
+import {
+  BRAND_EMAIL_PLACEHOLDER,
+  BRAND_STUDIOS,
+  BRAND_TAGLINE_STUDIOS,
+} from "@/lib/brand";
 
 function getSafeRedirectPath(rawPath: string | null): string {
   if (!rawPath) return "/admin";
@@ -40,7 +43,6 @@ function translateAuthError(message: string): string {
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { config } = usePlatformConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -85,22 +87,21 @@ function AdminLoginForm() {
   }
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-app-surface p-6 shadow-sm sm:p-8">
+    <div className="gpu-smooth animate-card-reveal w-full max-w-md rounded-2xl border border-slate-200 bg-app-surface p-6 shadow-sm sm:p-8">
       <div className="mb-6 flex flex-col items-center text-center">
-        <TutorAvatar
-          estado={errorMessage ? "advertencia" : "exito"}
-          size="md"
-          className="mb-4"
-        />
+        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+          <BeeMark className="h-14 w-14" animatedWings />
+        </div>
         <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-text">
-          <GraduationCap className="h-4 w-4" />
-          <span>{config.nombre_marca} · Panel de Tutoría</span>
+          <BeeMark className="h-4 w-4" />
+          <span>{BRAND_STUDIOS} · Panel de gestión</span>
         </div>
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-app-text break-words">
           Acceso Administrativo
         </h1>
         <p className="mt-1 text-sm text-slate-600 break-words">
-          Inicia sesión para gestionar simulacros, claves y actas de resultados.
+          {BRAND_TAGLINE_STUDIOS}. Inicia sesión para gestionar simulacros,
+          claves y actas de resultados.
         </p>
       </div>
 
@@ -132,7 +133,7 @@ function AdminLoginForm() {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="tutora@institucion.edu.pe"
+              placeholder={BRAND_EMAIL_PLACEHOLDER}
               disabled={isLoading}
               className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pr-4 pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none disabled:bg-slate-100"
             />
@@ -180,7 +181,7 @@ function AdminLoginForm() {
         <button
           type="submit"
           disabled={isLoading}
-          className="mt-2 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-brand-hover focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-2 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.98] focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
         >
           <LogIn className="h-5 w-5" />
           <span>{isLoading ? "Verificando acceso..." : "Ingresar al Panel"}</span>

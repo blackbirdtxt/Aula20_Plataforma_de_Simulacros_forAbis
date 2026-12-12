@@ -12,6 +12,9 @@ import {
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { TutorAvatar } from "@/components/shared/TutorAvatar";
+import { BeeLoader } from "@/components/ui/BeeLoader";
+import { BeeMark } from "@/components/ui/BeeMark";
+import { BRAND_EVAL } from "@/lib/brand";
 import { ExamWorkspace } from "@/components/student/ExamWorkspace";
 import {
   StudentLoginForm,
@@ -30,6 +33,8 @@ import type {
   Simulacro,
 } from "@/types/database";
 
+const MIN_LOAD_MS = 1400;
+
 type StudentStage =
   | "loading"
   | "not_found"
@@ -37,6 +42,7 @@ type StudentStage =
   | "closed"
   | "login"
   | "waiting"
+  | "starting"
   | "exam"
   | "submitted";
 
@@ -71,6 +77,14 @@ function SimulacroStudentFlow() {
     setStage("loading");
     setLoadError(null);
 
+    const startedAt = Date.now();
+    const waitMinimum = async () => {
+      const remaining = MIN_LOAD_MS - (Date.now() - startedAt);
+      if (remaining > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, remaining));
+      }
+    };
+
     try {
       const supabase = createClient();
 
@@ -82,11 +96,13 @@ function SimulacroStudentFlow() {
 
       if (simError) {
         setLoadError(`Error cargando el simulacro: ${simError.message}`);
+        await waitMinimum();
         setStage("error");
         return;
       }
 
       if (!simData) {
+        await waitMinimum();
         setStage("not_found");
         return;
       }
@@ -109,11 +125,13 @@ function SimulacroStudentFlow() {
 
       if (bloquesError) {
         setLoadError(`Error cargando bloques: ${bloquesError.message}`);
+        await waitMinimum();
         setStage("error");
         return;
       }
       if (preguntasError) {
         setLoadError(`Error cargando preguntas: ${preguntasError.message}`);
+        await waitMinimum();
         setStage("error");
         return;
       }
@@ -128,6 +146,8 @@ function SimulacroStudentFlow() {
         simData.duracion_minutos * 60_000;
       const isVirtual = simData.modalidad === "virtual";
 
+      await waitMinimum();
+
       if (!isVirtual && Date.now() > endMs) {
         setStage("closed");
       } else {
@@ -139,6 +159,7 @@ function SimulacroStudentFlow() {
           ? err.message
           : "No se pudo conectar con el servidor.";
       setLoadError(msg);
+      await waitMinimum();
       setStage("error");
     }
   }, [slug, refreshConfig]);
@@ -265,9 +286,17 @@ function SimulacroStudentFlow() {
       return;
     }
     if (now >= startMs) {
-      setStage("exam");
+      setStage("starting");
     }
   }, [simulacro]);
+
+  useEffect(() => {
+    if (stage !== "starting") return;
+    const timer = window.setTimeout(() => {
+      setStage("exam");
+    }, MIN_LOAD_MS);
+    return () => window.clearTimeout(timer);
+  }, [stage]);
 
   const handleSubmitExam = useCallback(
     async (payload: {
@@ -392,19 +421,24 @@ function SimulacroStudentFlow() {
       >
         {stage !== "exam" ? (
           <div className="flex items-center justify-between border-b border-slate-200 bg-app-surface/90 px-4 py-2.5 dark:border-slate-800">
-            <span className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">
-              {config.nombre_marca}
-            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <BeeMark className="h-6 w-6 shrink-0" />
+              <span className="truncate text-xs font-bold text-slate-700 dark:text-slate-200">
+                {BRAND_EVAL}
+              </span>
+            </div>
             <ThemeToggle className="min-h-[38px] px-2.5 py-1 text-xs" />
           </div>
         ) : null}
-        {stage === "loading" ? (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-border border-t-brand" />
-            <p className="mt-4 text-sm font-semibold text-slate-700">
-              Cargando simulacro...
-            </p>
-          </div>
+        {stage === "loading" || stage === "starting" ? (
+          <BeeLoader
+            className="flex-1"
+            subtitle={
+              stage === "starting"
+                ? "Preparando tu examen..."
+                : "Cargando simulacro..."
+            }
+          />
         ) : null}
 
         {stage === "not_found" ? (
@@ -415,7 +449,7 @@ function SimulacroStudentFlow() {
             </h1>
             <p className="mt-2 text-sm text-slate-600 break-words">
               Verifica el enlace compartido por tu tutora en{" "}
-              <strong>{config.nombre_marca}</strong>. El código{" "}
+              <strong>{BRAND_EVAL}</strong>. El código{" "}
               <strong className="font-mono">{slug}</strong> no corresponde a un
               simulacro activo.
             </p>
@@ -578,11 +612,8 @@ export default function SimulacroStudentPage() {
     <Suspense
       fallback={
         <div className="min-h-[100dvh] w-full bg-slate-200/70">
-          <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col items-center justify-center bg-app-bg px-6 text-center text-app-text shadow-sm">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-border border-t-brand" />
-            <p className="mt-4 text-sm font-semibold text-slate-700">
-              Cargando simulacro...
-            </p>
+          <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-app-bg text-app-text shadow-sm">
+            <BeeLoader className="flex-1" />
           </div>
         </div>
       }

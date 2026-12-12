@@ -13,7 +13,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
-import { TutorAvatar } from "@/components/shared/TutorAvatar";
+import { BeeMark } from "@/components/ui/BeeMark";
+import { BRAND_EVAL } from "@/lib/brand";
 import type { AuthenticatedStudent } from "@/components/student/StudentLoginForm";
 import type { Simulacro } from "@/types/database";
 
@@ -107,11 +108,11 @@ export function WaitingRoom({
     <div className="flex flex-1 flex-col justify-between gap-4 px-4 py-5">
       <div className="space-y-4">
         {/* Encabezado Alumno + Reloj */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="gpu-smooth animate-card-reveal rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wide text-brand">
-                Sala de Espera · {config.nombre_marca}
+                Sala de Espera · {BRAND_EVAL}
               </p>
               <h1 className="mt-1 text-lg font-bold text-slate-900 break-words">
                 {simulacro.titulo}
@@ -186,7 +187,9 @@ export function WaitingRoom({
         {/* Guía Interactiva de 4 Pasos (5 min de lectura) */}
         <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
           <div className="flex items-center gap-3">
-            <TutorAvatar estado="advertencia" size="sm" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-500/15">
+              <BeeMark className="h-7 w-7" />
+            </div>
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
                 <ShieldAlert className="h-3.5 w-3.5" />
@@ -271,9 +274,9 @@ export function WaitingRoom({
           type="button"
           onClick={onStartExam}
           disabled={!canStart}
-          className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-base font-bold transition-colors ${
+          className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-base font-bold transition-[background-color,transform] duration-150 ${
             canStart
-              ? "bg-emerald-700 text-white hover:bg-emerald-800"
+              ? "bg-emerald-700 text-white hover:bg-emerald-800 active:scale-[0.98]"
               : "cursor-not-allowed bg-slate-300 text-slate-600"
           }`}
         >

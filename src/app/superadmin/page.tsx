@@ -10,7 +10,6 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle2,
-  Crown,
   Database,
   Eye,
   ExternalLink,
@@ -28,6 +27,9 @@ import {
   Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { BeeLoader } from "@/components/ui/BeeLoader";
+import { BeeMark } from "@/components/ui/BeeMark";
+import { BRAND_STUDIOS } from "@/lib/brand";
 import { createClient } from "@/lib/supabase/client";
 import type {
   AvisoGlobal,
@@ -513,11 +515,10 @@ export default function SuperadminPage() {
 
   if (isAuthorized === null || (isLoading && tutores.length === 0)) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-app-bg text-app-text">
-        <p className="text-sm font-semibold text-slate-600">
-          Verificando acceso de Superadmin...
-        </p>
-      </div>
+      <BeeLoader
+        fullScreen
+        subtitle="Verificando acceso de Superadmin..."
+      />
     );
   }
 
@@ -538,12 +539,12 @@ export default function SuperadminPage() {
               <span>Panel Tutor</span>
             </Link>
             <div className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white">
-                <Crown className="h-5 w-5" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+                <BeeMark className="h-7 w-7" />
               </div>
               <div>
                 <h1 className="text-lg font-extrabold text-app-text">
-                  Superadmin Total
+                  {BRAND_STUDIOS} · Superadmin
                 </h1>
                 <p className="text-xs text-slate-600">
                   Control de suscripciones, auditoría global y soporte
@@ -603,7 +604,7 @@ export default function SuperadminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="gpu-smooth animate-page-enter mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         {errorMessage ? (
           <div
             role="alert"
@@ -780,7 +781,7 @@ export default function SuperadminPage() {
                         : 0);
                     const isSaving = savingTutorId === tutor.id;
                     const whatsappText = encodeURIComponent(
-                      `Hola ${tutor.nombre_marca} (${tutor.email_tutor ?? ""}), te escribimos de soporte de la Plataforma de Simulacros respecto a tu suscripción (${tutor.plan.toUpperCase()}).`
+                      `Hola ${tutor.nombre_marca} (${tutor.email_tutor ?? ""}), te escribimos de soporte de ${BRAND_STUDIOS} respecto a tu suscripción (${tutor.plan.toUpperCase()}).`
                     );
 
                     return (

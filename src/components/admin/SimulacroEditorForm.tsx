@@ -26,6 +26,7 @@ import {
   applyTemplateBlocksToQuestion,
   PdfDropzoneParser,
 } from "@/components/admin/PdfDropzoneParser";
+import { BeeLoader } from "@/components/ui/BeeLoader";
 import type { ParsedQuestionDraft } from "@/lib/pdfParser";
 import {
   calculateExamScore,
@@ -1074,9 +1075,10 @@ export function SimulacroEditorForm({
 
   if (isLoadingInitial) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-app-bg text-sm font-semibold text-slate-700">
-        Cargando datos del simulacro...
-      </div>
+      <BeeLoader
+        fullScreen
+        subtitle="Cargando datos del simulacro..."
+      />
     );
   }
 
@@ -1127,7 +1129,7 @@ export function SimulacroEditorForm({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-10 sm:px-6">
+      <main className="gpu-smooth animate-page-enter mx-auto max-w-6xl px-4 pb-10 sm:px-6">
         <form onSubmit={handleFormSubmit} className="space-y-4" noValidate>
           {/* Datos Generales */}
           <section className="rounded-2xl border border-slate-200 bg-app-surface p-5 shadow-sm sm:p-6">

@@ -8,7 +8,6 @@ import {
   Calendar,
   Crown,
   Download,
-  GraduationCap,
   Lock,
   RefreshCw,
   Search,
@@ -17,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { BeeMark } from "@/components/ui/BeeMark";
 import {
   exportStudentReportToPdf,
   type StudentReportExamRow,
@@ -575,11 +575,11 @@ export default function AlumnosEvolucionPage() {
 
   return (
     <div className="min-h-[100dvh] bg-app-bg text-app-text">
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6">
+      <main className="gpu-smooth animate-page-enter mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6">
         <header className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
           <div>
             <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-app-text">
-              <GraduationCap className="h-6 w-6 text-brand" />
+              <BeeMark className="h-7 w-7" />
               <span>Alumnos y Evolución</span>
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">

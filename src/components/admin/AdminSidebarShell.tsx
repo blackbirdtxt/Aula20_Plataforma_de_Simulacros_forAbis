@@ -5,9 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronLeft,
-  ChevronRight,
   Crown,
-  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -22,12 +20,15 @@ import {
   LoadingExperience,
   useMinimumLoading,
 } from "@/components/shared/LoadingExperience";
+import { LogoutOverlay } from "@/components/shared/LogoutOverlay";
+import { BeeMark } from "@/components/ui/BeeMark";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import {
   ensureTutorConfigRow,
   SUPPORT_WHATSAPP_URL,
 } from "@/lib/platformConfig";
+import { BRAND_STUDIOS } from "@/lib/brand";
 import { createClient } from "@/lib/supabase/client";
 
 const SIDEBAR_STORAGE_KEY = "admin_sidebar_collapsed";
@@ -45,8 +46,9 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [showFirstVisitIntro, setShowFirstVisitIntro] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const minimumIntroPending = useMinimumLoading(showFirstVisitIntro, 850);
+  const minimumIntroPending = useMinimumLoading(showFirstVisitIntro, 1400);
 
   useEffect(() => {
     if (isLoginRoute) return;
@@ -60,7 +62,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
         }, 0);
         const endTimer = window.setTimeout(() => {
           setShowFirstVisitIntro(false);
-        }, 850);
+        }, 1500);
         return () => {
           window.clearTimeout(startTimer);
           window.clearTimeout(endTimer);
@@ -128,14 +130,8 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
     });
   }
 
-  async function handleSignOut() {
-    try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-    } finally {
-      router.replace("/admin/login");
-      router.refresh();
-    }
+  function handleSignOut() {
+    setIsLoggingOut(true);
   }
 
   if (isLoginRoute) {
@@ -195,27 +191,35 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       : []),
   ];
 
-  const renderSidebarContent = (isCollapsedDesktop: boolean) => (
-    <div className="flex h-full flex-col justify-between">
-      <div>
-        {/* Cabecera de marca */}
-        <div
-          className={`flex items-center border-b border-slate-200 px-3 py-4 dark:border-slate-800 ${
-            isCollapsedDesktop ? "justify-center" : "justify-between gap-2"
-          }`}
-        >
-          <Link
-            href="/admin"
-            title={config.nombre_marca}
-            className="flex min-w-0 items-center gap-2.5"
+  const renderSidebarContent = (isCollapsedDesktop: boolean) => {
+    const labelBase =
+      "min-w-0 truncate whitespace-nowrap transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]";
+    const labelState = isCollapsedDesktop
+      ? "pointer-events-none w-0 -translate-x-2 opacity-0"
+      : "w-auto translate-x-0 opacity-100";
+    const labelClass = `${labelBase} ${labelState}`;
+    const rowGap = isCollapsedDesktop ? "gap-0" : "gap-2.5";
+
+    return (
+      <div className="flex h-full flex-col justify-between">
+        <div>
+          {/* Cabecera de marca */}
+          <div
+            className={`flex items-center border-b border-slate-200 px-3 py-4 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:border-slate-800 ${
+              isCollapsedDesktop ? "justify-center" : "justify-between gap-2"
+            }`}
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-xs">
-              <GraduationCap className="h-5 w-5" />
-            </div>
-            {!isCollapsedDesktop ? (
-              <div className="min-w-0">
-                <p className="line-clamp-2 text-sm leading-tight font-extrabold text-app-text break-words">
-                  {config.nombre_marca}
+            <Link
+              href="/admin"
+              title={BRAND_STUDIOS}
+              className={`flex min-w-0 items-center transition-[gap] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${rowGap}`}
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+                <BeeMark className="h-7 w-7" />
+              </div>
+              <div className={`${labelClass}`}>
+                <p className="text-sm leading-tight font-extrabold text-app-text">
+                  {BRAND_STUDIOS}
                 </p>
                 <span
                   className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -228,105 +232,128 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
                   {config.plan === "pro" ? "Plan Pro" : "Plan Básico"}
                 </span>
               </div>
-            ) : null}
-          </Link>
+            </Link>
+          </div>
 
+          {/* Navegación principal */}
+          <nav className="space-y-1.5 px-2.5 py-4" aria-label="Menú lateral">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={isCollapsedDesktop ? item.label : undefined}
+                  className={`group relative flex min-h-[44px] items-center rounded-xl px-3 py-2 text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${
+                    isCollapsedDesktop ? "justify-center gap-0" : "gap-3"
+                  } ${
+                    item.active
+                      ? "bg-brand text-white"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-5 w-5 shrink-0 transition-transform duration-150 group-hover:scale-105" />
+                  <span className={labelClass}>{item.label}</span>
+                  {isCollapsedDesktop ? (
+                    <span
+                      role="tooltip"
+                      className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 translate-x-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 dark:bg-slate-700"
+                    >
+                      {item.label}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Pie del sidebar */}
+        <div className="space-y-2 border-t border-slate-200 px-2.5 py-4 dark:border-slate-800">
           <button
             type="button"
             onClick={toggleCollapsed}
             title={isCollapsedDesktop ? "Expandir menú" : "Colapsar menú"}
             aria-label={isCollapsedDesktop ? "Expandir menú" : "Colapsar menú"}
-            className="hidden min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-opacity hover:opacity-80 lg:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className={`hidden min-h-[44px] w-full items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-[0.98] lg:flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${
+              isCollapsedDesktop ? "justify-center gap-0" : "gap-2.5"
+            }`}
           >
+            <ChevronLeft
+              className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isCollapsedDesktop ? "rotate-180" : "rotate-0"
+              }`}
+            />
+            <span className={labelClass}>
+              {isCollapsedDesktop ? "Expandir menú" : "Colapsar menú"}
+            </span>
+          </button>
+
+          <div
+            className={`flex ${
+              isCollapsedDesktop ? "justify-center" : "justify-stretch"
+            }`}
+          >
+            <ThemeToggle
+              compact={isCollapsedDesktop}
+              className={
+                isCollapsedDesktop
+                  ? "w-11 px-0"
+                  : "w-full justify-start px-3"
+              }
+            />
+          </div>
+
+          <a
+            href={SUPPORT_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={isCollapsedDesktop ? "Soporte WhatsApp" : undefined}
+            className={`group relative flex min-h-[44px] items-center rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white transition-[background-color,transform] duration-150 hover:bg-emerald-700 active:scale-[0.98] ${
+              isCollapsedDesktop ? "justify-center gap-0" : "gap-2.5"
+            }`}
+          >
+            <MessageCircle className="h-4 w-4 shrink-0" />
+            <span className={labelClass}>Soporte WhatsApp</span>
             {isCollapsedDesktop ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 translate-x-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 dark:bg-slate-700"
+              >
+                Soporte WhatsApp
+              </span>
+            ) : null}
+          </a>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            title={isCollapsedDesktop ? "Cerrar sesión" : undefined}
+            className={`group relative flex min-h-[44px] w-full items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${
+              isCollapsedDesktop ? "justify-center gap-0" : "gap-2.5"
+            }`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span className={labelClass}>Cerrar sesión</span>
+            {isCollapsedDesktop ? (
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 -translate-y-1/2 translate-x-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 dark:bg-slate-700"
+              >
+                Cerrar sesión
+              </span>
+            ) : null}
           </button>
         </div>
-
-        {/* Navegación principal */}
-        <nav className="space-y-1.5 px-2.5 py-4" aria-label="Menú lateral">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={isCollapsedDesktop ? item.label : undefined}
-                className={`group flex min-h-[44px] items-center rounded-xl px-3 py-2 text-sm font-semibold transition-opacity ${
-                  isCollapsedDesktop ? "justify-center" : "gap-3"
-                } ${
-                  item.active
-                    ? "bg-brand text-white"
-                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                }`}
-              >
-                <Icon className="h-5 w-5 shrink-0 transition-transform duration-150 group-hover:scale-105" />
-                {!isCollapsedDesktop ? (
-                  <span className="truncate">{item.label}</span>
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
       </div>
-
-      {/* Pie del sidebar */}
-      <div className="space-y-2 border-t border-slate-200 px-2.5 py-4 dark:border-slate-800">
-        <div
-          className={`flex ${
-            isCollapsedDesktop ? "justify-center" : "justify-stretch"
-          }`}
-        >
-          <ThemeToggle
-            compact={isCollapsedDesktop}
-            className={
-              isCollapsedDesktop
-                ? "w-11 px-0"
-                : "w-full justify-start px-3"
-            }
-          />
-        </div>
-
-        <a
-          href={SUPPORT_WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={isCollapsedDesktop ? "Soporte WhatsApp" : undefined}
-          className={`flex min-h-[44px] items-center rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-700 ${
-            isCollapsedDesktop ? "justify-center" : "gap-2.5"
-          }`}
-        >
-          <MessageCircle className="h-4 w-4 shrink-0" />
-          {!isCollapsedDesktop ? (
-            <span className="truncate">Soporte WhatsApp</span>
-          ) : null}
-        </a>
-
-        <button
-          type="button"
-          onClick={() => void handleSignOut()}
-          title={isCollapsedDesktop ? "Cerrar sesión" : undefined}
-          className={`flex min-h-[44px] w-full items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${
-            isCollapsedDesktop ? "justify-center" : "gap-2.5"
-          }`}
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
-          {!isCollapsedDesktop ? (
-            <span className="truncate">Cerrar sesión</span>
-          ) : null}
-        </button>
-      </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex min-h-[100dvh] w-full bg-app-bg text-app-text">
       {/* Sidebar fijo en escritorio */}
       <aside
-        className={`hidden shrink-0 border-r border-slate-200 bg-app-surface transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-[100dvh] dark:border-slate-800 ${
+        className={`gpu-smooth hidden shrink-0 border-r border-slate-200 bg-app-surface transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:sticky lg:top-0 lg:block lg:h-[100dvh] dark:border-slate-800 ${
           collapsed ? "w-[76px]" : "w-64"
         }`}
       >
@@ -367,13 +394,21 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             <Menu className="h-5 w-5" />
           </button>
           <span className="truncate text-sm font-extrabold text-app-text">
-            {config.nombre_marca}
+            {BRAND_STUDIOS}
           </span>
           <ThemeToggle className="min-h-[40px] px-2.5" />
         </div>
 
         <div className="min-w-0 flex-1">{children}</div>
       </div>
+
+      <LogoutOverlay
+        open={isLoggingOut}
+        onFinished={() => {
+          router.replace("/login");
+          router.refresh();
+        }}
+      />
     </div>
   );
 }
