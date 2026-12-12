@@ -21,7 +21,7 @@ export function TopErroresSection({
   if (entregasCount === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="animate-stagger-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <BarChart2 className="h-5 w-5 text-red-600" />

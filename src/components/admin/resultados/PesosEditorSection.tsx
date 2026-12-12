@@ -29,7 +29,7 @@ export function PesosEditorSection({
   if (bloquesCount === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <section className="animate-stagger-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-slate-900">
@@ -44,7 +44,7 @@ export function PesosEditorSection({
           <button
             type="button"
             onClick={onToggleEditor}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
           >
             <SlidersHorizontal className="h-4 w-4" />
             <span>
@@ -197,7 +197,7 @@ export function PesosEditorSection({
               type="button"
               disabled={isRecalculating}
               onClick={onSaveAndRecalculate}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-50"
+              className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               <Calculator className="h-4 w-4" />
               <span>

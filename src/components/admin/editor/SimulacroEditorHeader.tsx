@@ -50,7 +50,7 @@ export function SimulacroEditorHeader({
               type="button"
               disabled={isSaving || isRecalculating}
               onClick={onRecalculate}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 text-sm font-bold text-brand-soft-text hover:opacity-90 disabled:opacity-50"
+              className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 text-sm font-bold text-brand-soft-text hover:opacity-90 disabled:opacity-50"
             >
               <Calculator className="h-4 w-4" />
               <span>

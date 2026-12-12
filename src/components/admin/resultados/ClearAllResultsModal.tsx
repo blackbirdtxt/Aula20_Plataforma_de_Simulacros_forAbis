@@ -24,9 +24,9 @@ export function ClearAllResultsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="clear-all-results-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
+      className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
     >
-      <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+      <div className="animate-modal-pop w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
             <Trash2 className="h-5 w-5" />

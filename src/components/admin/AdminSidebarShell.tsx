@@ -262,7 +262,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       label: "Nuevo Simulacro",
       icon: PlusCircle,
       active: pathname === "/admin/crear",
-      tourId: "nuevo-simulacro",
+      tourId: undefined,
     },
     {
       href: "/admin/alumnos",
@@ -276,7 +276,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       label: "Personalización",
       icon: Palette,
       active: pathname === "/admin/personalizacion",
-      tourId: "personalizacion",
+      tourId: "sidebar-branding",
     },
     {
       href: "/admin/sugerencias",

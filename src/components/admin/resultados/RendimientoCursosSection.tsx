@@ -23,7 +23,7 @@ export function RendimientoCursosSection({
   if (entregasCount === 0 || items.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="animate-stagger-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Activity className="h-5 w-5 text-brand" />

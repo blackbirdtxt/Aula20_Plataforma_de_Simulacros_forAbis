@@ -37,6 +37,10 @@ interface SimulacroCardProps {
   isCopied: boolean;
   isInviteCopied: boolean;
   isMoving: boolean;
+  /** Anclas estables para el Tour Guiado (solo en tarjetas destacadas). */
+  isFirstCard?: boolean;
+  isResultsAnchor?: boolean;
+  isCopyAnchor?: boolean;
   onCopyLink: (simulacro: Simulacro) => void;
   onCopyWhatsappInvite: (simulacro: Simulacro) => void;
   onStartQuickEdit: (simulacro: Simulacro) => void;
@@ -64,6 +68,9 @@ export function SimulacroCard({
   isCopied,
   isInviteCopied,
   isMoving,
+  isFirstCard = false,
+  isResultsAnchor = false,
+  isCopyAnchor = false,
   onCopyLink,
   onCopyWhatsappInvite,
   onStartQuickEdit,
@@ -86,7 +93,10 @@ export function SimulacroCard({
   const scoringLabel = getScoringSystemLabel(simulacro.area);
 
   return (
-    <article className="gpu-smooth card-hover-lift animate-card-reveal list-virtual-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-transform duration-150 hover:border-brand-border active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900">
+    <article
+      data-tour={isFirstCard ? "simulacro-card-first" : undefined}
+      className="gpu-smooth card-hover-lift animate-card-reveal list-virtual-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-transform duration-150 hover:border-brand-border active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900"
+    >
       <div className="flex flex-col gap-4">
         {/* Fila superior: estado, sistema de calificación y contador */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -174,8 +184,8 @@ export function SimulacroCard({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/admin/resultados/${simulacro.id}`}
-              data-tour="resultados"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 dark:bg-slate-100 dark:text-slate-900"
+              data-tour={isResultsAnchor ? "results-btn" : undefined}
+              className="btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:opacity-90 dark:bg-slate-100 dark:text-slate-900"
             >
               <BarChart3 className="h-4 w-4" />
               <span>Resultados</span>
@@ -184,7 +194,7 @@ export function SimulacroCard({
             <button
               type="button"
               onClick={() => onCopyWhatsappInvite(simulacro)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-sm font-semibold text-emerald-900 transition-opacity hover:opacity-90 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+              className="btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-sm font-semibold text-emerald-900 hover:opacity-90 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
             >
               {isInviteCopied ? (
                 <>
@@ -221,8 +231,8 @@ export function SimulacroCard({
             <button
               type="button"
               onClick={() => onCopyLink(simulacro)}
-              data-tour="compartir-enlace"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              data-tour={isCopyAnchor ? "copy-link-btn" : undefined}
+              className="btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               {isCopied ? (
                 <>

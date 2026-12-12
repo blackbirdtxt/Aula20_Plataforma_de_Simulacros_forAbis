@@ -15,10 +15,11 @@ export function DashboardKpiStrip({
 }: DashboardKpiStripProps) {
   return (
     <section
+      data-tour="dashboard-kpis"
       aria-label="Resumen de actividad"
       className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3"
     >
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="animate-stagger-1 card-hover-lift rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Simulacros Creados
@@ -32,7 +33,7 @@ export function DashboardKpiStrip({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="animate-stagger-2 card-hover-lift rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Activos / Programados
@@ -54,7 +55,7 @@ export function DashboardKpiStrip({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="animate-stagger-3 card-hover-lift rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Evaluaciones Rendidas

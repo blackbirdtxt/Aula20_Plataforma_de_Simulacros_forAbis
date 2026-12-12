@@ -24,7 +24,7 @@ export const SingleQuestionCard = memo(function SingleQuestionCard({
   onSelectAnswer: (numeroPregunta: number, clave: ClaveAlternativa) => void;
 }) {
   return (
-    <article className="exam-question-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+    <article className="exam-question-card animate-stagger-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">

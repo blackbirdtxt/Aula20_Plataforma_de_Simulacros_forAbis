@@ -718,6 +718,27 @@ export default function AdminDashboardPage() {
     searchQuery,
   ]);
 
+  // Anclas estables para el Tour Guiado (elementos reales del dashboard).
+  const firstVisibleCardId = filteredSimulacros[0]?.id ?? null;
+
+  const resultsAnchorId = useMemo(() => {
+    const withEntregas = simulacros.find((s) => getEntregasCount(s) > 0);
+    return (withEntregas ?? simulacros[0])?.id ?? null;
+  }, [simulacros]);
+
+  const copyAnchorId = useMemo(() => {
+    const activeOrScheduled = simulacros.find(
+      (s) =>
+        getSimulacroStatus(
+          s.fecha_inicio,
+          s.duracion_minutos,
+          nowMs,
+          s.modalidad
+        ) !== "FINALIZADO"
+    );
+    return (activeOrScheduled ?? simulacros[0])?.id ?? null;
+  }, [simulacros, nowMs]);
+
   const kpiSummary = useMemo(() => {
     let activosYProgramados = 0;
     let enCursoCount = 0;
@@ -836,10 +857,7 @@ export default function AdminDashboardPage() {
         ) : null}
 
         {/* Cabecera de Página Unificada */}
-        <header
-          data-tour="simulacros"
-          className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800"
-        >
+        <header className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-app-text">
               Mis Simulacros
@@ -853,7 +871,7 @@ export default function AdminDashboardPage() {
               type="button"
               onClick={() => void loadSimulacros()}
               disabled={isLoading}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:opacity-85 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
@@ -862,8 +880,8 @@ export default function AdminDashboardPage() {
             </button>
             <Link
               href="/admin/crear"
-              data-tour="nuevo-simulacro"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.98]"
+              data-tour="new-simulacro-btn"
+              className="btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-hover"
             >
               <Plus className="h-4 w-4" />
               <span>Nuevo Simulacro</span>
@@ -1001,6 +1019,9 @@ export default function AdminDashboardPage() {
                     isCopied={copiedId === simulacro.id}
                     isInviteCopied={copiedInviteId === simulacro.id}
                     isMoving={movingFolderSimId === simulacro.id}
+                    isFirstCard={simulacro.id === firstVisibleCardId}
+                    isResultsAnchor={simulacro.id === resultsAnchorId}
+                    isCopyAnchor={simulacro.id === copyAnchorId}
                     onCopyLink={handleCopyLink}
                     onCopyWhatsappInvite={handleCopyWhatsappInvite}
                     onStartQuickEdit={startQuickEdit}

@@ -26,12 +26,12 @@ export function CreateFolderModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+      className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-create-folder-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+      <div className="animate-modal-pop w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
           <h2
             id="modal-create-folder-title"
@@ -136,12 +136,12 @@ export function DeleteFolderModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+      className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-delete-folder-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+      <div className="animate-modal-pop w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
         <h2
           id="modal-delete-folder-title"
           className="text-base font-extrabold text-slate-900 dark:text-slate-100"
@@ -189,11 +189,11 @@ export function FolderStatusOverlay({ message }: FolderStatusOverlayProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+      className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       role="status"
       aria-live="polite"
     >
-      <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-7 py-6 text-center shadow-lg dark:border-slate-700 dark:bg-slate-900">
+      <div className="animate-modal-pop flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-7 py-6 text-center shadow-lg dark:border-slate-700 dark:bg-slate-900">
         <div className="mb-3 flex items-center gap-2">
           <span
             className="loading-wave-char h-3 w-3 rounded-full bg-brand"

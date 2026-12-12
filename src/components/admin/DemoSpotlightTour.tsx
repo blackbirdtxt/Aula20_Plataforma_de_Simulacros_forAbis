@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, PlayCircle, X } from "lucide-react";
 import { BeeMark } from "@/components/ui/BeeMark";
+import { createClient } from "@/lib/supabase/client";
 
 export interface DemoTourStep {
   id: string;
@@ -11,52 +12,70 @@ export interface DemoTourStep {
   selector?: string;
   /** Ruta a la que navegar si el elemento no está montado en la página actual. */
   href?: string;
+  badge: string;
   title: string;
   description: string;
+  /** Al pulsar "Siguiente", navegar al simulacro demo con resultados. */
+  navigateToResultsOnNext?: boolean;
 }
 
 export const DEMO_TOUR_STEPS: DemoTourStep[] = [
   {
-    id: "simulacros",
-    selector: '[data-tour="simulacros"]',
+    id: "folder-bar",
+    selector: '[data-tour="folder-bar"]',
     href: "/admin",
-    title: "Mis Simulacros y Carpetas",
+    badge: "Organización Inteligente",
+    title: "Todo tu ciclo ordenado por aulas y cursos",
     description:
-      "Organiza tus exámenes por ciclos, aulas o áreas académicas. Crea carpetas, filtra al instante y mantén todo tu año académico bajo control.",
+      "Clasifica tus simulacros por carpeta, salón o turno y filtra al instante. Nunca más perderás un examen entre montañas de PDF.",
   },
   {
-    id: "nuevo-simulacro",
-    selector: '[data-tour="nuevo-simulacro"]',
-    href: "/admin/crear",
-    title: "Nuevo Simulacro e Importador Inteligente",
-    description:
-      "Crea un examen en minutos: el importador extrae automáticamente preguntas, claves y gráficos desde tus PDF y los deja listos para publicar.",
-  },
-  {
-    id: "compartir-enlace",
-    selector: '[data-tour="compartir-enlace"]',
+    id: "new-simulacro-btn",
+    selector: '[data-tour="new-simulacro-btn"]',
     href: "/admin",
-    title: "Compartir Enlace AbiBee Eval",
+    badge: "Importador PDF con IA",
+    title: "Olvídate de digitar 100 preguntas a mano",
     description:
-      "Genera un enlace directo para tus alumnos con temporizador real y envío automático de resultados. Cópialo o envíalo por WhatsApp con un clic.",
+      "Sube el PDF de tu examen y AbiBee extrae enunciados, claves y recorta los gráficos automáticamente. Crear un simulacro toma menos de un minuto.",
   },
   {
-    id: "resultados",
-    selector: '[data-tour="resultados"]',
+    id: "copy-link-btn",
+    selector: '[data-tour="copy-link-btn"]',
     href: "/admin",
-    title: "Resultados, Ranking y Actas",
+    badge: "1 Clic · Cero Instalaciones",
+    title: "Comparte por WhatsApp y evalúa al instante",
     description:
-      "Analiza el rendimiento por curso, descubre el top de errores más frecuentes y descarga actas y rankings listos para imprimir o compartir.",
+      "Genera el enlace directo y envíalo a tu aula: tus alumnos entran desde cualquier celular o PC, con temporizador real y protección anti-trampa activa.",
   },
   {
-    id: "personalizacion",
-    selector: '[data-tour="personalizacion"]',
-    href: "/admin/personalizacion",
-    title: "Personalización y Listo para Usar",
+    id: "results-btn",
+    selector: '[data-tour="results-btn"]',
+    href: "/admin",
+    badge: "Cero Corrección Manual",
+    title: "Notas, puestos y errores detectados en vivo",
     description:
-      "Adapta la plataforma con tu identidad propia: colores, nombre de institución y avatares que verán tus alumnos. Al terminar, explora libremente: puedes crear simulacros de prueba y abrir todas las vistas.",
+      "Cada respuesta se califica sola: puntajes, ranking y actas listas al terminar. Ahorra horas de corrección de cartillas cada semana.",
+    navigateToResultsOnNext: true,
+  },
+  {
+    id: "resultados-resumen",
+    selector: '[data-tour="resultados-resumen"]',
+    badge: "Reportes Profesionales",
+    title: "Identifica al instante qué curso reforzar",
+    description:
+      "En vivo: los alumnos evaluados, el ranking completo y las preguntas con mayor índice de error. Reportes listos para padres y dirección.",
+  },
+  {
+    id: "sidebar-branding",
+    selector: '[data-tour="sidebar-branding"]',
+    badge: "Listo para tu Institución",
+    title: "Personalízalo con tu logo y empieza hoy",
+    description:
+      "Colores, nombre y avatares con tu identidad propia. Las academias ahorran más de 8 horas semanales de corrección desde su primer mes.",
   },
 ];
+
+const SIMULACRO_DEMO_RESULTS_SLUG = "demo-simulacro-integral-1";
 
 interface DemoSpotlightTourProps {
   open: boolean;
@@ -70,37 +89,114 @@ interface SpotlightRect {
   height: number;
 }
 
-const CARD_WIDTH_PX = 340;
-const CARD_GAP_PX = 18;
+type Placement = "top" | "bottom" | "left" | "right" | "center";
+
+interface ArrowSpec {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
+interface TourLayout {
+  top: number;
+  left: number;
+  width: number;
+  placement: Placement;
+  arrow: ArrowSpec | null;
+}
+
+const CARD_WIDTH_PX = 360;
+const CARD_GAP_PX = 16;
+const VIEWPORT_MARGIN_PX = 12;
 const HIGHLIGHT_PADDING_PX = 8;
+const MEASURE_INTERVAL_MS = 150;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
 /**
+ * Busca un simulacro del tutor con intentos registrados para el paso de
+ * Resultados (preferencia: el simulacro demo con datos sembrados).
+ */
+async function findResultsSimulacroId(): Promise<string | null> {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const demo = await supabase
+      .from("simulacros")
+      .select("id")
+      .eq("tutor_id", user.id)
+      .eq("slug", SIMULACRO_DEMO_RESULTS_SLUG)
+      .maybeSingle();
+    if (demo.data?.id) return demo.data.id as string;
+
+    const any = await supabase
+      .from("simulacros")
+      .select("id, entregas_alumnos(count)")
+      .eq("tutor_id", user.id);
+    const rows = (any.data ?? []) as Array<{
+      id: string;
+      entregas_alumnos?: Array<{ count: number }>;
+    }>;
+    const withResults = rows.find(
+      (row) => (row.entregas_alumnos?.[0]?.count ?? 0) > 0
+    );
+    return withResults?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function requestSidebarExpand() {
+  try {
+    window.dispatchEvent(new CustomEvent("abibee:tour-expand-sidebar"));
+  } catch {
+    // Entornos sin CustomEvent: la tarjeta se centra como fallback.
+  }
+}
+
+/**
  * Spotlight Walkthrough interactivo de la cuenta Demo.
- * Oscurece la pantalla salvo el área activa (box-shadow gigante), rodea el
- * objetivo con un marco dorado pulsante y muestra una tarjeta flotante
- * responsiva que nunca se sale de pantalla (móvil ni escritorio).
+ * - El foco morfea (top/left/width/height, 380ms cubic-bezier) y sigue al
+ *   objetivo con ResizeObserver + scroll/resize + re-medición ligera.
+ * - La tarjeta nunca tapa el elemento señalado ni sale del viewport
+ *   (móvil 360px y escritorio 1440px) e incluye una flecha hacia el foco.
  */
 export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
   const router = useRouter();
   const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState<SpotlightRect | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
+  const [viewport, setViewport] = useState(() => {
+    if (typeof window === "undefined") return { w: 1440, h: 900 };
+    return { w: window.innerWidth, h: window.innerHeight };
+  });
+  const [cardH, setCardH] = useState(0);
+
   const pendingPollRef = useRef<number | null>(null);
+  const resizeObserverRef = useRef<{
+    observer: ResizeObserver;
+    target: Element;
+  } | null>(null);
+  const lastScrolledElRef = useRef<Element | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const stepIndexRef = useRef(0);
 
   const step = DEMO_TOUR_STEPS[stepIndex] ?? DEMO_TOUR_STEPS[0];
+  const isLastStep = stepIndex === DEMO_TOUR_STEPS.length - 1;
+  const progressPct = ((stepIndex + 1) / DEMO_TOUR_STEPS.length) * 100;
 
-  const clearPoll = useCallback(() => {
-    if (pendingPollRef.current !== null) {
-      window.clearInterval(pendingPollRef.current);
-      pendingPollRef.current = null;
-    }
-  }, []);
+  useEffect(() => {
+    stepIndexRef.current = stepIndex;
+  }, [stepIndex]);
 
-  const measureTarget = useCallback((selector?: string): SpotlightRect | null => {
+  const findTargetElement = useCallback((selector?: string): Element | null => {
     if (!selector) return null;
     try {
       const element = document.querySelector(selector);
@@ -113,6 +209,14 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
       ) {
         return null;
       }
+      return element;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const measureRect = useCallback((element: Element): SpotlightRect | null => {
+    try {
       const box = element.getBoundingClientRect();
       if (box.width <= 0 || box.height <= 0) return null;
       return {
@@ -126,26 +230,68 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     }
   }, []);
 
-  // Resolver el objetivo del paso: si no está montado, navegar a su ruta
-  // y esperar a que aparezca (manejo seguro en móvil/escritorio).
+  const setRectIfChanged = useCallback((next: SpotlightRect | null) => {
+    setRect((prev) => {
+      if (
+        prev &&
+        next &&
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.width === next.width &&
+        prev.height === next.height
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  const disconnectObserver = useCallback(() => {
+    resizeObserverRef.current?.observer.disconnect();
+    resizeObserverRef.current = null;
+  }, []);
+
+  const observeElement = useCallback(
+    (element: Element) => {
+      if (resizeObserverRef.current?.target === element) return;
+      disconnectObserver();
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(() => {
+        setRectIfChanged(measureRect(element));
+      });
+      observer.observe(element);
+      resizeObserverRef.current = { observer, target: element };
+    },
+    [disconnectObserver, measureRect, setRectIfChanged]
+  );
+
+  const scrollTargetIntoView = useCallback((element: Element) => {
+    try {
+      element.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+    } catch {
+      // Navegadores antiguos: la re-medición mantiene el foco correcto.
+    }
+  }, []);
+
+  // Resolución del objetivo por paso: scrollIntoView suave + observadores.
   useEffect(() => {
     if (!open) return;
-
     let cancelled = false;
-    clearPoll();
-
-    const apply = () => {
-      if (cancelled) return;
-      const found = measureTarget(step.selector);
-      setRect(found);
-      setIsNavigating(false);
-    };
 
     const initialTimer = window.setTimeout(() => {
       if (cancelled) return;
-      const initial = measureTarget(step.selector);
-      if (initial) {
-        setRect(initial);
+      const element = findTargetElement(step.selector);
+      if (element) {
+        observeElement(element);
+        if (lastScrolledElRef.current !== element) {
+          lastScrolledElRef.current = element;
+          scrollTargetIntoView(element);
+        }
+        setRectIfChanged(measureRect(element));
         setIsNavigating(false);
         return;
       }
@@ -154,45 +300,75 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
         setIsNavigating(true);
         setRect(null);
         router.push(step.href);
-        let waited = 0;
-        const interval = window.setInterval(() => {
-          waited += 120;
-          const found = measureTarget(step.selector);
-          if (found || waited >= 2400) {
-            window.clearInterval(interval);
-            pendingPollRef.current = null;
-            apply();
-          }
-        }, 120);
-        pendingPollRef.current = interval;
         return;
       }
 
-      // Elemento oculto/colapsado (ej. menú lateral cerrado): expandir y reintentar.
+      // Elemento colapsado u oculto (ej. menú lateral en móvil):
+      // expandir el menú y dejar que el intervalo encuentre el objetivo.
       requestSidebarExpand();
-      window.setTimeout(apply, 350);
+      setIsNavigating(false);
+      setRect(null);
     }, 0);
+
+    // Re-medición continua: sigue el scroll suave y los cambios de layout.
+    const interval = window.setInterval(() => {
+      if (cancelled) return;
+      const element = findTargetElement(step.selector);
+      if (element) {
+        observeElement(element);
+        if (lastScrolledElRef.current !== element) {
+          lastScrolledElRef.current = element;
+          scrollTargetIntoView(element);
+        }
+        setRectIfChanged(measureRect(element));
+        setIsNavigating(false);
+      } else if (step.href && window.location.pathname !== step.href) {
+        setIsNavigating(true);
+      }
+    }, MEASURE_INTERVAL_MS);
+    pendingPollRef.current = interval;
 
     return () => {
       cancelled = true;
       window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+      if (pendingPollRef.current !== null) {
+        window.clearInterval(pendingPollRef.current);
+        pendingPollRef.current = null;
+      }
+      disconnectObserver();
+      lastScrolledElRef.current = null;
     };
-  }, [open, step, measureTarget, router, clearPoll]);
+  }, [
+    open,
+    step,
+    findTargetElement,
+    measureRect,
+    observeElement,
+    disconnectObserver,
+    scrollTargetIntoView,
+    setRectIfChanged,
+    router,
+  ]);
 
-  // Recalcular en scroll/resize para que el marco siga al objetivo.
+  // Viewport + foco al hacer scroll/resize (listeners pasivos, cero jank).
   useEffect(() => {
     if (!open) return;
     const handler = () => {
-      const found = measureTarget(step.selector);
-      setRect(found);
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      const element = findTargetElement(step.selector);
+      setRectIfChanged(element ? measureRect(element) : null);
     };
     window.addEventListener("resize", handler, { passive: true });
-    window.addEventListener("scroll", handler, { passive: true, capture: true });
+    window.addEventListener("scroll", handler, {
+      passive: true,
+      capture: true,
+    });
     return () => {
       window.removeEventListener("resize", handler);
       window.removeEventListener("scroll", handler, true);
     };
-  }, [open, step.selector, measureTarget]);
+  }, [open, step.selector, findTargetElement, measureRect, setRectIfChanged]);
 
   // Bloquear el scroll de fondo mientras el tour está abierto.
   useEffect(() => {
@@ -204,24 +380,51 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     };
   }, [open]);
 
+  // Altura real de la tarjeta para el posicionamiento sin colisiones.
+  useEffect(() => {
+    const element = cardRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setCardH(element.offsetHeight);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [open]);
+
   const finish = useCallback(() => {
-    clearPoll();
     onFinish();
-  }, [clearPoll, onFinish]);
+  }, [onFinish]);
 
   const goNext = useCallback(() => {
     if (stepIndex >= DEMO_TOUR_STEPS.length - 1) {
       finish();
       return;
     }
-    setStepIndex((prev) => Math.min(prev + 1, DEMO_TOUR_STEPS.length - 1));
-  }, [stepIndex, finish]);
+    const current = DEMO_TOUR_STEPS[stepIndex];
+    const nextIndex = stepIndex + 1;
+    setStepIndex(nextIndex);
+
+    // Paso 4 → 5: navegar al simulacro con resultados manteniendo el tour.
+    if (current?.navigateToResultsOnNext) {
+      void findResultsSimulacroId().then((id) => {
+        if (id && stepIndexRef.current === nextIndex) {
+          router.push(`/admin/resultados/${id}`);
+        }
+      });
+    }
+  }, [stepIndex, finish, router]);
 
   const goPrev = useCallback(() => {
     setStepIndex((prev) => Math.max(prev - 1, 0));
   }, []);
 
-  // Navegación por teclado (Esc / flechas) — accesible en escritorio.
+  const jumpToStep = useCallback((index: number) => {
+    setStepIndex(index);
+  }, []);
+
+  // Navegación por teclado: ← / → para moverse, Esc para cerrar.
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
@@ -233,45 +436,100 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     return () => window.removeEventListener("keydown", handler);
   }, [open, finish, goNext, goPrev]);
 
-  const cardPosition = useMemo(() => {
-    if (typeof window === "undefined") {
-      return { top: 0, left: 0, width: CARD_WIDTH_PX, placement: "below" as const };
-    }
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+  // Posicionamiento inteligente: nunca tapa el objetivo ni sale del viewport.
+  const layout = useMemo<TourLayout>(() => {
+    const vw = viewport.w || 1440;
+    const vh = viewport.h || 900;
+    const m = VIEWPORT_MARGIN_PX;
     const isMobile = vw < 640;
-    const cardWidth = isMobile ? Math.min(vw - 24, CARD_WIDTH_PX + 40) : CARD_WIDTH_PX;
-    const estimatedHeight = isMobile ? 300 : 250;
+    const cardWidth = Math.min(
+      vw - m * 2,
+      isMobile ? 340 : CARD_WIDTH_PX
+    );
+    const estimatedCardH = Math.max(cardH || 0, 250);
 
     if (!rect) {
-      // Sin objetivo: tarjeta centrada (fallback seguro).
       return {
-        top: clamp((vh - estimatedHeight) / 2, 12, Math.max(12, vh - estimatedHeight - 12)),
-        left: clamp((vw - cardWidth) / 2, 12, Math.max(12, vw - cardWidth - 12)),
+        top: Math.max(m, (vh - estimatedCardH) / 2),
+        left: Math.max(m, (vw - cardWidth) / 2),
         width: cardWidth,
-        placement: "center" as const,
+        placement: "center",
+        arrow: null,
       };
     }
 
-    const targetCenterX = rect.left + rect.width / 2;
-    const spaceBelow = vh - (rect.top + rect.height);
-    const placement: "below" | "above" = spaceBelow >= estimatedHeight + 24 ? "below" : "above";
-    const top =
-      placement === "below"
-        ? rect.top + rect.height + CARD_GAP_PX
-        : Math.max(12, rect.top - estimatedHeight - CARD_GAP_PX);
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
 
-    let left = targetCenterX - cardWidth / 2;
-    left = clamp(left, 12, Math.max(12, vw - cardWidth - 12));
-    const clampedTop = clamp(top, 12, Math.max(12, vh - estimatedHeight - 12));
+    const candidates: Array<{
+      placement: Placement;
+      top: number;
+      left: number;
+      fits: boolean;
+    }> = [
+      {
+        placement: "bottom",
+        top: rect.top + rect.height + CARD_GAP_PX,
+        left: clamp(cx - cardWidth / 2, m, Math.max(m, vw - m - cardWidth)),
+        fits: rect.top + rect.height + CARD_GAP_PX + estimatedCardH <= vh - m,
+      },
+      {
+        placement: "top",
+        top: rect.top - CARD_GAP_PX - estimatedCardH,
+        left: clamp(cx - cardWidth / 2, m, Math.max(m, vw - m - cardWidth)),
+        fits: rect.top - CARD_GAP_PX - estimatedCardH >= m,
+      },
+      {
+        placement: "right",
+        left: rect.left + rect.width + CARD_GAP_PX,
+        top: clamp(cy - estimatedCardH / 2, m, Math.max(m, vh - m - estimatedCardH)),
+        fits: rect.left + rect.width + CARD_GAP_PX + cardWidth <= vw - m,
+      },
+      {
+        placement: "left",
+        left: rect.left - CARD_GAP_PX - cardWidth,
+        top: clamp(cy - estimatedCardH / 2, m, Math.max(m, vh - m - estimatedCardH)),
+        fits: rect.left - CARD_GAP_PX - cardWidth >= m,
+      },
+    ];
 
-    return { top: clampedTop, left, width: cardWidth, placement };
-  }, [rect]);
+    const chosen = candidates.find((candidate) => candidate.fits) ?? candidates[0];
+    const top = clamp(chosen.top, m, Math.max(m, vh - m - estimatedCardH));
+    const left = clamp(chosen.left, m, Math.max(m, vw - m - cardWidth));
+
+    // Flecha en el borde de la tarjeta que mira hacia el foco.
+    let arrow: ArrowSpec | null = null;
+    if (chosen.placement === "bottom") {
+      arrow = { top: -7, left: clamp(cx - left - 7, 18, cardWidth - 32) };
+    } else if (chosen.placement === "top") {
+      arrow = { bottom: -7, left: clamp(cx - left - 7, 18, cardWidth - 32) };
+    } else if (chosen.placement === "right") {
+      arrow = {
+        left: -7,
+        top: clamp(cy - top - 7, 18, Math.max(18, estimatedCardH - 32)),
+      };
+    } else if (chosen.placement === "left") {
+      arrow = {
+        right: -7,
+        top: clamp(cy - top - 7, 18, Math.max(18, estimatedCardH - 32)),
+      };
+    }
+
+    return { top, left, width: cardWidth, placement: chosen.placement, arrow };
+  }, [rect, cardH, viewport]);
 
   if (!open) return null;
 
-  const progressLabel = `Paso ${stepIndex + 1} de ${DEMO_TOUR_STEPS.length}`;
-  const isLastStep = stepIndex === DEMO_TOUR_STEPS.length - 1;
+  const arrowBorderClass =
+    layout.placement === "bottom"
+      ? "border-t border-l"
+      : layout.placement === "top"
+        ? "border-b border-r"
+        : layout.placement === "right"
+          ? "border-l border-b"
+          : layout.placement === "left"
+            ? "border-r border-t"
+            : "";
 
   return (
     <div
@@ -280,7 +538,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
       aria-label="Tour guiado de AbiBee Studios"
       className="fixed inset-0 z-[130]"
     >
-      {/* Objetivo iluminado con marco dorado pulsante + oscurecido global */}
+      {/* Objetivo iluminado: halo dorado pulsante + oscurecido global (morphing 380ms) */}
       {rect ? (
         <div
           aria-hidden="true"
@@ -301,37 +559,51 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
         />
       )}
 
-      {/* Captura de clics fuera de la tarjeta (el spotlight deja interactuar el objetivo) */}
-      <div
-        className="absolute inset-0"
-        style={{ boxShadow: "inset 0 0 0 9999px transparent" }}
-        onClick={finish}
-        aria-hidden="true"
-      />
+      {/* Clic fuera de la tarjeta → finalizar el tour */}
+      <div className="absolute inset-0" onClick={finish} aria-hidden="true" />
 
-      {/* Tarjeta flotante responsiva */}
+      {/* Tarjeta flotante responsiva con flecha hacia el objetivo */}
       <div
+        ref={cardRef}
+        role="document"
         className="demo-tour-card absolute rounded-2xl border border-amber-200/80 bg-white p-5 shadow-2xl dark:border-amber-500/30 dark:bg-slate-900"
         style={{
-          top: cardPosition.top,
-          left: cardPosition.left,
-          width: cardPosition.width,
+          top: layout.top,
+          left: layout.left,
+          width: layout.width,
           maxWidth: "calc(100vw - 24px)",
         }}
-        role="document"
       >
+        {layout.arrow ? (
+          <span
+            aria-hidden="true"
+            className={`absolute h-3.5 w-3.5 rotate-45 border-amber-200/80 bg-white transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] dark:border-amber-500/30 dark:bg-slate-900 ${arrowBorderClass}`}
+            style={{
+              top: layout.arrow.top,
+              bottom: layout.arrow.bottom,
+              left: layout.arrow.left,
+              right: layout.arrow.right,
+            }}
+          />
+        ) : null}
+
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
               <BeeMark className="h-7 w-7" animatedWings />
             </div>
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400">
-                {progressLabel}
-                {isNavigating ? " · abriendo sección…" : ""}
-              </p>
-              <h2 className="text-sm font-extrabold leading-snug text-slate-900 dark:text-slate-100">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+                {step.badge}
+              </span>
+              <h2 className="mt-1 text-sm font-extrabold leading-snug text-slate-900 break-words dark:text-slate-100">
                 {step.title}
+                {isNavigating ? (
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {" "}
+                    · abriendo sección…
+                  </span>
+                ) : null}
               </h2>
             </div>
           </div>
@@ -339,7 +611,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
             type="button"
             onClick={finish}
             aria-label="Cerrar tour"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="btn-tactile inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -349,20 +621,40 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
           {step.description}
         </p>
 
-        {/* Indicador de progreso */}
-        <div className="mt-4 flex items-center gap-1.5" aria-hidden="true">
-          {DEMO_TOUR_STEPS.map((s, index) => (
-            <span
-              key={s.id}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                index === stepIndex
-                  ? "w-7 bg-amber-500"
-                  : index < stepIndex
-                    ? "w-3 bg-amber-300 dark:bg-amber-700"
-                    : "w-3 bg-slate-200 dark:bg-slate-700"
-              }`}
+        {/* Progreso: pasos clicables + barra ámbar */}
+        <div className="mt-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              Paso {stepIndex + 1} de {DEMO_TOUR_STEPS.length}
+            </span>
+            <div
+              className="flex items-center gap-1.5"
+              aria-label="Saltar a un paso"
+            >
+              {DEMO_TOUR_STEPS.map((tourStep, index) => (
+                <button
+                  key={tourStep.id}
+                  type="button"
+                  onClick={() => jumpToStep(index)}
+                  aria-label={`Ir al paso ${index + 1}: ${tourStep.title}`}
+                  aria-current={index === stepIndex ? "step" : undefined}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    index === stepIndex
+                      ? "w-6 bg-amber-500"
+                      : index < stepIndex
+                        ? "w-2 bg-amber-300 dark:bg-amber-700"
+                        : "w-2 bg-slate-200 dark:bg-slate-700"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-500 transition-[width] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ width: `${progressPct}%` }}
             />
-          ))}
+          </div>
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-2">
@@ -370,7 +662,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
             type="button"
             onClick={goPrev}
             disabled={stepIndex === 0}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 transition-opacity hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="btn-tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             <ChevronLeft className="h-4 w-4" />
             <span>Anterior</span>
@@ -380,16 +672,18 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
             <button
               type="button"
               onClick={finish}
-              className="inline-flex min-h-[42px] items-center rounded-xl px-3 text-sm font-semibold text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              className="btn-tactile inline-flex min-h-[42px] items-center rounded-xl px-3 text-sm font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             >
               Omitir
             </button>
             <button
               type="button"
               onClick={goNext}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-bold text-white transition-[background-color,transform] hover:bg-brand-hover active:scale-[0.98]"
+              className="btn-tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-hover"
             >
-              <span>{isLastStep ? "Finalizar Tour" : "Siguiente"}</span>
+              <span>
+                {isLastStep ? "Explorar Demo Libremente" : "Siguiente"}
+              </span>
               {isLastStep ? (
                 <PlayCircle className="h-4 w-4" />
               ) : (
@@ -401,14 +695,6 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
       </div>
     </div>
   );
-}
-
-function requestSidebarExpand() {
-  try {
-    window.dispatchEvent(new CustomEvent("abibee:tour-expand-sidebar"));
-  } catch {
-    // Entornos sin CustomEvent: la tarjeta se centra como fallback.
-  }
 }
 
 interface DemoSandboxModalProps {
@@ -424,12 +710,12 @@ export function DemoSandboxModal({ open, onClose }: DemoSandboxModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/55 p-4"
+      className="animate-backdrop-fade fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/55 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="demo-sandbox-title"
     >
-      <div className="save-modal-in w-full max-w-md rounded-2xl border border-amber-200 bg-white p-5 shadow-2xl dark:border-amber-500/30 dark:bg-slate-900">
+      <div className="animate-modal-pop w-full max-w-md rounded-2xl border border-amber-200 bg-white p-5 shadow-2xl dark:border-amber-500/30 dark:bg-slate-900">
         <div className="flex items-start gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
             <BeeMark className="h-8 w-8" animatedWings />
@@ -452,7 +738,7 @@ export function DemoSandboxModal({ open, onClose }: DemoSandboxModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-5 text-sm font-bold text-white transition-colors hover:bg-brand-hover"
+            className="btn-tactile inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-hover"
           >
             Entendido
           </button>
@@ -480,7 +766,7 @@ export function DemoTopBadge({ onStartTour }: DemoTopBadgeProps) {
       <button
         type="button"
         onClick={onStartTour}
-        className="inline-flex min-h-[30px] items-center gap-1 rounded-full bg-amber-500 px-3 text-[11px] leading-none font-extrabold text-white transition-[background-color,transform] hover:bg-amber-600 active:scale-[0.97]"
+        className="btn-tactile inline-flex min-h-[30px] items-center gap-1 rounded-full bg-amber-500 px-3 text-[11px] leading-none font-extrabold text-white hover:bg-amber-600"
       >
         <PlayCircle className="h-3.5 w-3.5" />
         <span>Repetir Tour</span>
@@ -510,9 +796,9 @@ export function DemoWelcomeCard({ open, onStart, onSkip }: DemoWelcomeCardProps)
       aria-labelledby="demo-welcome-title"
       className="fixed inset-0 z-[128] flex items-center justify-center p-4"
     >
-      <div className="save-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-[3px]" />
+      <div className="animate-backdrop-fade absolute inset-0 bg-slate-950/60 backdrop-blur-[3px]" />
 
-      <div className="save-modal-in relative w-full max-w-md rounded-2xl border border-amber-200/90 bg-white p-6 text-center shadow-2xl dark:border-amber-500/30 dark:bg-slate-900">
+      <div className="animate-modal-pop relative w-full max-w-md rounded-2xl border border-amber-200/90 bg-white p-6 text-center shadow-2xl dark:border-amber-500/30 dark:bg-slate-900">
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
           <BeeMark className="h-14 w-14" animatedWings />
         </div>
@@ -530,7 +816,7 @@ export function DemoWelcomeCard({ open, onStart, onSkip }: DemoWelcomeCardProps)
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 break-words dark:text-slate-300">
           Estás explorando una Cuenta Demo con acceso Pro completo. Te
-          mostramos en 5 pasos rápidos cómo crear, compartir y analizar tus
+          mostramos en 6 pasos rápidos cómo crear, compartir y analizar tus
           simulacros.
         </p>
 
@@ -538,7 +824,7 @@ export function DemoWelcomeCard({ open, onStart, onSkip }: DemoWelcomeCardProps)
           <button
             type="button"
             onClick={onStart}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white transition-[background-color,transform] hover:bg-brand-hover active:scale-[0.98]"
+            className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-hover"
           >
             <PlayCircle className="h-4.5 w-4.5" />
             <span>Comenzar Tour</span>
@@ -546,7 +832,7 @@ export function DemoWelcomeCard({ open, onStart, onSkip }: DemoWelcomeCardProps)
           <button
             type="button"
             onClick={onSkip}
-            className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="btn-tactile inline-flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             Omitir
           </button>

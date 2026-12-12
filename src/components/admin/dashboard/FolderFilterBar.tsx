@@ -45,8 +45,9 @@ export function FolderFilterBar({
 }: FolderFilterBarProps) {
   return (
     <section
+      data-tour="folder-bar"
       aria-label="Carpetas de simulacros"
-      className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      className="animate-stagger-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-center gap-2">
         <button

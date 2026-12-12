@@ -69,7 +69,8 @@ export function SaveSuccessModal({
   if (!open) return null;
 
   const isSaving = phase === "saving";
-  const cardAnimation = phase === "closing" ? "save-modal-out" : "save-modal-in";
+  const cardAnimation =
+    phase === "closing" ? "save-modal-out" : "animate-modal-pop";
 
   return (
     <div
@@ -79,7 +80,7 @@ export function SaveSuccessModal({
       className="fixed inset-0 z-[115] flex items-center justify-center p-4"
     >
       {/* Backdrop difuminado ligero */}
-      <div className="save-backdrop absolute inset-0 bg-slate-950/35 backdrop-blur-[3px]" />
+      <div className="animate-backdrop-fade absolute inset-0 bg-slate-950/35 backdrop-blur-[3px]" />
 
       <div
         className={`${cardAnimation} relative w-full max-w-sm rounded-2xl border border-slate-200 bg-white px-6 py-7 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900`}

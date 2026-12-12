@@ -32,7 +32,7 @@ export function SimulacroEditorFooter({
             type="button"
             disabled={isSaving || isRecalculating}
             onClick={onSaveAndRecalculate}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-5 py-3 text-sm font-bold text-brand-soft-text hover:opacity-90 disabled:opacity-60"
+            className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-5 py-3 text-sm font-bold text-brand-soft-text hover:opacity-90 disabled:opacity-60"
           >
             <Calculator className="h-4 w-4" />
             <span>
@@ -45,7 +45,7 @@ export function SimulacroEditorFooter({
         <button
           type="submit"
           disabled={isSaving || isRecalculating}
-          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-base font-bold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Save className="h-5 w-5" />
           <span>
