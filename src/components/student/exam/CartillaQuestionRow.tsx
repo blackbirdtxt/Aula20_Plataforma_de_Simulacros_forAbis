@@ -16,7 +16,7 @@ export const CartillaQuestionRow = memo(function CartillaQuestionRow({
   onOpenQuestion: (questionIndex: number) => void;
 }) {
   return (
-    <div className="exam-question-card flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900">
+    <div className="exam-question-card list-virtual-auto flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900">
       <button
         type="button"
         onClick={() => onOpenQuestion(questionIndex)}

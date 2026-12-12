@@ -1415,7 +1415,7 @@ export function PdfDropzoneParser({
             : "Ninguna pregunta coincide con el filtro de búsqueda actual."}
         </div>
       ) : (
-        <div className="mt-5 space-y-4">
+        <div className="render-isolate mt-5 space-y-4">
           {filteredQuestions.map((question, idx) => {
             const globalIndex = questions.findIndex((item) => item.tempId === question.tempId);
             return (

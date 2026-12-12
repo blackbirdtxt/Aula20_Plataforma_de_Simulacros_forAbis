@@ -22,6 +22,7 @@ import type {
   SortKey,
 } from "@/components/admin/resultados/types";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
+import { SaveSuccessModal } from "@/components/ui/SaveSuccessModal";
 import {
   exportResultsToExcel,
   exportResultsToPdf,
@@ -57,6 +58,9 @@ function AdminResultadosContent() {
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [weightsSavedModalMessage, setWeightsSavedModalMessage] = useState<
+    string | null
+  >(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("puesto");
@@ -550,6 +554,11 @@ function AdminResultadosContent() {
       setStatusMessage(
         `Recálculo completado para ${updatedEntregas.length} entrega(s) usando las reglas y claves vigentes.`
       );
+      if (saveWeightsFirst) {
+        setWeightsSavedModalMessage(
+          `¡Pesos guardados y notas recalculadas para ${updatedEntregas.length} entrega(s)!`
+        );
+      }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Error recalculando puntajes.";
@@ -748,6 +757,12 @@ function AdminResultadosContent() {
           onConfirmDelete={handleDeleteEntrega}
         />
       </main>
+
+      <SaveSuccessModal
+        open={weightsSavedModalMessage !== null}
+        message={weightsSavedModalMessage ?? "¡Cambios guardados con éxito!"}
+        onFinished={() => setWeightsSavedModalMessage(null)}
+      />
     </div>
   );
 }

@@ -34,6 +34,7 @@ import {
   slugify,
 } from "@/components/admin/editor/utils";
 import { BeeLoader } from "@/components/ui/BeeLoader";
+import { SaveSuccessModal } from "@/components/ui/SaveSuccessModal";
 import type { ParsedQuestionDraft } from "@/lib/pdfParser";
 import { DEFAULT_ACTITUDINAL_PUNTAJES } from "@/lib/scoreCalculator";
 import { createClient } from "@/lib/supabase/client";
@@ -82,6 +83,7 @@ export function SimulacroEditorForm({
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [saveModalMessage, setSaveModalMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -293,6 +295,7 @@ export function SimulacroEditorForm({
       router,
       setErrorMessage,
       setSuccessMessage,
+      notifySaveSuccess: setSaveModalMessage,
       setIsSaving,
       setIsRecalculating,
       setOriginalBlockIds,
@@ -413,6 +416,12 @@ export function SimulacroEditorForm({
           />
         </form>
       </main>
+
+      <SaveSuccessModal
+        open={saveModalMessage !== null}
+        message={saveModalMessage ?? "¡Cambios guardados con éxito!"}
+        onFinished={() => setSaveModalMessage(null)}
+      />
     </div>
   );
 }

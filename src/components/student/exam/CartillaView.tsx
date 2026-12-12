@@ -53,7 +53,7 @@ export function CartillaView({
         <strong>#</strong> para leer la pregunta completa.
       </p>
 
-      <div className="space-y-2.5">
+      <div className="render-isolate space-y-2.5">
         {questionsInActiveBlock.map((question) => (
           <CartillaQuestionRow
             key={question.id}

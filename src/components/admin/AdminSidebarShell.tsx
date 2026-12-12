@@ -25,6 +25,21 @@ import { BeeMark } from "@/components/ui/BeeMark";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import {
+  DemoSpotlightTour,
+  DemoTopBadge,
+} from "@/components/admin/DemoSpotlightTour";
+import {
+  isDemoTourSeen,
+  isDemoUser,
+  markDemoTourSeen,
+  resetDemoTour,
+  TOUR_EXPAND_SIDEBAR_EVENT,
+} from "@/lib/demoMode";
+import {
+  resetLogoutTransitionState,
+  setLogoutOverlayActive,
+} from "@/lib/authTransition";
+import {
   ensureTutorConfigRow,
   SUPPORT_WHATSAPP_URL,
 } from "@/lib/platformConfig";
@@ -45,10 +60,18 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [showFirstVisitIntro, setShowFirstVisitIntro] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const minimumIntroPending = useMinimumLoading(showFirstVisitIntro, 1400);
+
+  // El estado del logout es estrictamente efímero: al montar el shell
+  // (incluido /admin/login) se resetea y se purga cualquier resto almacenado.
+  useEffect(() => {
+    resetLogoutTransitionState();
+  }, []);
 
   useEffect(() => {
     if (isLoginRoute) return;
@@ -99,6 +122,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
         } = await supabase.auth.getUser();
         if (cancelled) return;
         setUserEmail(user?.email ?? null);
+        setIsDemo(isDemoUser(user));
         if (user?.id) {
           await ensureTutorConfigRow({ id: user.id, email: user.email });
           await refreshConfig(user.id);
@@ -112,6 +136,58 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [isLoginRoute, refreshConfig]);
+
+  // Cierre de sesión a prueba de residuos: cualquier SIGNED_IN resetea
+  // el overlay efímero (login tras logout, reingreso, multi-pestaña).
+  useEffect(() => {
+    try {
+      const supabase = createClient();
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_IN") {
+          resetLogoutTransitionState();
+          setIsLoggingOut(false);
+        }
+        if (event === "SIGNED_OUT") {
+          resetLogoutTransitionState();
+        }
+      });
+      return () => {
+        subscription.unsubscribe();
+      };
+    } catch {
+      // Cliente Supabase no disponible (SSR/hot-reload): el reset en
+      // montaje y en el overlay sigue garantizando el estado limpio.
+    }
+  }, []);
+
+  // Modo Demo: tour automático la primera vez que se entra al panel.
+  useEffect(() => {
+    if (!isDemo || isLoginRoute || tourOpen) return;
+    if (isDemoTourSeen()) return;
+    if (!pathname.startsWith("/admin")) return;
+    const timer = window.setTimeout(() => {
+      markDemoTourSeen();
+      setTourOpen(true);
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [isDemo, isLoginRoute, tourOpen, pathname]);
+
+  // El tour puede necesitar expandir el menú lateral si está colapsado.
+  useEffect(() => {
+    const handler = () => {
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setMobileOpen(true);
+      } else {
+        setCollapsed(false);
+      }
+    };
+    window.addEventListener(TOUR_EXPAND_SIDEBAR_EVENT, handler);
+    return () => {
+      window.removeEventListener(TOUR_EXPAND_SIDEBAR_EVENT, handler);
+    };
+  }, []);
 
   useEffect(() => {
     const t = window.setTimeout(() => setMobileOpen(false), 0);
@@ -131,6 +207,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
   }
 
   function handleSignOut() {
+    setLogoutOverlayActive(true);
     setIsLoggingOut(true);
   }
 
@@ -154,30 +231,35 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       label: "Mis Simulacros",
       icon: LayoutDashboard,
       active: pathname === "/admin" || pathname.startsWith("/admin/resultados") || pathname.startsWith("/admin/editar"),
+      tourId: undefined as string | undefined,
     },
     {
       href: "/admin/crear",
       label: "Nuevo Simulacro",
       icon: PlusCircle,
       active: pathname === "/admin/crear",
+      tourId: "nuevo-simulacro",
     },
     {
       href: "/admin/alumnos",
       label: "Alumnos y Evolución",
       icon: Users,
       active: pathname === "/admin/alumnos" || pathname.startsWith("/admin/alumnos/"),
+      tourId: undefined,
     },
     {
       href: "/admin/personalizacion",
       label: "Personalización",
       icon: Palette,
       active: pathname === "/admin/personalizacion",
+      tourId: "personalizacion",
     },
     {
       href: "/admin/sugerencias",
       label: "Reportes y Mejoras",
       icon: MessageSquarePlus,
       active: pathname === "/admin/sugerencias",
+      tourId: undefined,
     },
     ...(isSuperadmin
       ? [
@@ -186,6 +268,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             label: "Panel Superadmin",
             icon: Crown,
             active: pathname === "/superadmin",
+            tourId: undefined,
           },
         ]
       : []),
@@ -244,6 +327,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
                   key={item.href}
                   href={item.href}
                   title={isCollapsedDesktop ? item.label : undefined}
+                  data-tour={item.tourId}
                   className={`group relative flex min-h-[44px] items-center rounded-xl px-3 py-2 text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${
                     isCollapsedDesktop ? "justify-center gap-0" : "gap-3"
                   } ${
@@ -399,12 +483,35 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
           <ThemeToggle className="min-h-[40px] px-2.5" />
         </div>
 
+        {/* Insignia Demo + Tour Guiado (barra superior del panel) */}
+        {isDemo && !showInitialLoading ? (
+          <div className="flex items-center justify-center border-b border-amber-200/70 bg-gradient-to-r from-amber-50/90 via-white to-violet-50/90 px-4 py-2 dark:border-amber-500/20 dark:via-slate-900 dark:from-amber-500/5 dark:to-violet-500/5">
+            <DemoTopBadge
+              onStartTour={() => {
+                resetDemoTour();
+                setTourOpen(true);
+              }}
+            />
+          </div>
+        ) : null}
+
         <div className="min-w-0 flex-1">{children}</div>
       </div>
+
+      <DemoSpotlightTour
+        key={tourOpen ? "tour-open" : "tour-closed"}
+        open={tourOpen}
+        onFinish={() => {
+          markDemoTourSeen();
+          setTourOpen(false);
+        }}
+      />
 
       <LogoutOverlay
         open={isLoggingOut}
         onFinished={() => {
+          setIsLoggingOut(false);
+          resetLogoutTransitionState();
           router.replace("/login");
           router.refresh();
         }}

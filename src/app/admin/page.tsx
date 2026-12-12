@@ -16,6 +16,13 @@ import { LogoutOverlay } from "@/components/shared/LogoutOverlay";
 import { BeeMark } from "@/components/ui/BeeMark";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
+import { ToastStack, type ToastItem, type ToastTone } from "@/components/ui/ToastPopover";
+import { DemoSandboxModal } from "@/components/admin/DemoSpotlightTour";
+import { isDemoUser } from "@/lib/demoMode";
+import {
+  resetLogoutTransitionState,
+  setLogoutOverlayActive,
+} from "@/lib/authTransition";
 import { DashboardKpiStrip } from "@/components/admin/dashboard/DashboardKpiStrip";
 import {
   CreateFolderModal,
@@ -82,6 +89,20 @@ export default function AdminDashboardPage() {
   const [avisosActivos, setAvisosActivos] = useState<AvisoGlobal[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
+  const [showDemoSandboxNotice, setShowDemoSandboxNotice] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const pushToast = useCallback((message: string, tone: ToastTone = "success") => {
+    setToasts((prev) => [
+      ...prev.slice(-2),
+      { id: Date.now() + Math.random(), message, tone },
+    ]);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   // Carpetas estilo Classroom
   const [carpetas, setCarpetas] = useState<CarpetaSimulacro[]>([]);
@@ -144,6 +165,7 @@ export default function AdminDashboardPage() {
 
       setUserId(user?.id ?? null);
       setUserEmail(user?.email ?? null);
+      setIsDemo(isDemoUser(user));
 
       if (user?.id) {
         await ensureTutorConfigRow({ id: user.id, email: user.email });
@@ -273,11 +295,15 @@ export default function AdminDashboardPage() {
     try {
       await navigator.clipboard.writeText(directUrl);
       setCopiedId(simulacro.id);
+      pushToast("Enlace de AbiBee Eval copiado al portapapeles.", "success");
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === simulacro.id ? null : prev));
       }, 2200);
     } catch {
-      setErrorMessage(`Copia manualmente el enlace: ${directUrl}`);
+      pushToast(
+        `No se pudo copiar automáticamente. Enlace: ${directUrl}`,
+        "error"
+      );
     }
   }
 
@@ -320,11 +346,18 @@ export default function AdminDashboardPage() {
     try {
       await navigator.clipboard.writeText(message);
       setCopiedInviteId(simulacro.id);
+      pushToast(
+        "Invitación de WhatsApp copiada. Pégala en tu grupo de alumnos.",
+        "success"
+      );
       window.setTimeout(() => {
         setCopiedInviteId((prev) => (prev === simulacro.id ? null : prev));
       }, 2500);
     } catch {
-      setErrorMessage(`No se pudo copiar automáticamente. Enlace: ${directUrl}`);
+      pushToast(
+        `No se pudo copiar automáticamente. Enlace: ${directUrl}`,
+        "error"
+      );
     }
   }
 
@@ -341,10 +374,12 @@ export default function AdminDashboardPage() {
 
     if (Number.isNaN(parsedDate.getTime())) {
       setErrorMessage("Ingresa una fecha y hora de inicio válidas.");
+      pushToast("Ingresa una fecha y hora de inicio válidas.", "error");
       return;
     }
     if (!Number.isFinite(parsedDuration) || parsedDuration < 1) {
       setErrorMessage("La duración debe ser al menos 1 minuto.");
+      pushToast("La duración debe ser al menos 1 minuto.", "error");
       return;
     }
 
@@ -364,6 +399,7 @@ export default function AdminDashboardPage() {
 
       if (error) {
         setErrorMessage(`No se pudo actualizar el horario: ${error.message}`);
+        pushToast("No se pudo actualizar el horario.", "error");
         return;
       }
 
@@ -375,18 +411,26 @@ export default function AdminDashboardPage() {
               : item
           )
         );
+        pushToast("Horario del simulacro actualizado con éxito.", "success");
       }
       setEditingId(null);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Error guardando cambios.";
       setErrorMessage(msg);
+      pushToast("No se pudo actualizar el horario.", "error");
     } finally {
       setIsSavingEdit(false);
     }
   }
 
   async function handleDeleteSimulacro(simulacroId: string) {
+    // Protección Sandbox en modo Demo: nada se borra permanentemente.
+    if (isDemo) {
+      setConfirmDeleteId(null);
+      setShowDemoSandboxNotice(true);
+      return;
+    }
     setIsDeletingId(simulacroId);
     setErrorMessage(null);
     try {
@@ -431,6 +475,7 @@ export default function AdminDashboardPage() {
   }
 
   function handleSignOut() {
+    setLogoutOverlayActive(true);
     setIsLoggingOut(true);
   }
 
@@ -478,6 +523,7 @@ export default function AdminDashboardPage() {
           [...prev, data].sort((a, b) => a.nombre.localeCompare(b.nombre))
         );
         setSelectedFolderFilter(data.id);
+        pushToast(`Carpeta "${data.nombre}" creada con éxito.`, "success");
       }
       setNewFolderName("");
       setNewFolderColor(FOLDER_COLORS[0].value);
@@ -485,6 +531,7 @@ export default function AdminDashboardPage() {
       setErrorMessage(
         err instanceof Error ? err.message : "Error creando carpeta."
       );
+      pushToast("No se pudo crear la carpeta.", "error");
     } finally {
       setFolderActionStatus(null);
     }
@@ -756,6 +803,8 @@ export default function AdminDashboardPage() {
         <LogoutOverlay
           open={isLoggingOut}
           onFinished={() => {
+            setIsLoggingOut(false);
+            resetLogoutTransitionState();
             router.replace("/login");
             router.refresh();
           }}
@@ -787,7 +836,10 @@ export default function AdminDashboardPage() {
         ) : null}
 
         {/* Cabecera de Página Unificada */}
-        <header className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+        <header
+          data-tour="simulacros"
+          className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800"
+        >
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-app-text">
               Mis Simulacros
@@ -810,6 +862,7 @@ export default function AdminDashboardPage() {
             </button>
             <Link
               href="/admin/crear"
+              data-tour="nuevo-simulacro"
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" />
@@ -893,7 +946,7 @@ export default function AdminDashboardPage() {
           </div>
           )
         ) : (
-          <div className="space-y-4">
+          <div className="render-isolate space-y-4">
             <FolderFilterBar
               carpetas={carpetas}
               folderCounts={folderCounts}
@@ -984,9 +1037,19 @@ export default function AdminDashboardPage() {
       />
 
       <FolderStatusOverlay message={folderActionStatus?.message ?? null} />
+
+      <DemoSandboxModal
+        open={showDemoSandboxNotice}
+        onClose={() => setShowDemoSandboxNotice(false)}
+      />
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
       <LogoutOverlay
         open={isLoggingOut}
         onFinished={() => {
+          setIsLoggingOut(false);
+          resetLogoutTransitionState();
           router.replace("/login");
           router.refresh();
         }}

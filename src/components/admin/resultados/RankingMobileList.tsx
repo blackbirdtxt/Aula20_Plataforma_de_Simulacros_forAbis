@@ -31,7 +31,7 @@ export function RankingMobileList({
   onConfirmDelete,
 }: RankingMobileListProps) {
   return (
-    <div className="mt-4 space-y-3 md:hidden">
+    <div className="render-isolate mt-4 space-y-3 md:hidden">
       {items.map(({ puesto, entrega }) => {
         const multiScores = isMultiBloque
           ? unacScoresById.get(entrega.id)
@@ -39,7 +39,7 @@ export function RankingMobileList({
         return (
           <div
             key={entrega.id}
-            className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+            className="list-virtual-auto rounded-xl border border-slate-200 bg-slate-50 p-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">

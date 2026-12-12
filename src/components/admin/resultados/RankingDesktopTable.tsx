@@ -72,7 +72,7 @@ export function RankingDesktopTable({
   onConfirmDelete,
 }: RankingDesktopTableProps) {
   return (
-    <div className="mt-4 hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
+    <div className="render-isolate mt-4 hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
       <table className="w-full border-collapse text-left text-sm">
         <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-700">
           <tr>

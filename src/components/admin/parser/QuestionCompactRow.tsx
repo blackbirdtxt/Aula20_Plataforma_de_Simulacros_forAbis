@@ -59,7 +59,7 @@ export const QuestionCompactRow = memo(function QuestionCompactRow({
 
   return (
     <article
-      className={`exam-question-card rounded-xl border border-slate-200 bg-white shadow-xs ${index < 8 ? "animate-fade-in-up" : ""} ${isExpanded ? "p-4" : "px-3 py-2.5 sm:px-4"}`}
+      className={`exam-question-card list-virtual-auto rounded-xl border border-slate-200 bg-white shadow-xs ${index < 8 ? "animate-fade-in-up" : ""} ${isExpanded ? "p-4" : "px-3 py-2.5 sm:px-4"}`}
       style={index < 8 ? { animationDelay: `${index * 30}ms` } : undefined}
       tabIndex={isExpanded ? 0 : undefined}
       onPaste={isExpanded ? (event) => onImagePaste(question.tempId, event) : undefined}

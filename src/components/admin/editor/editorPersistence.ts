@@ -33,6 +33,8 @@ export type SimulacroSaveContext = {
   router: { push: (href: string) => void; refresh: () => void };
   setErrorMessage: (value: string | null) => void;
   setSuccessMessage: (value: string | null) => void;
+  /** Pop-up animado de guardado/confirmación (SaveSuccessModal). */
+  notifySaveSuccess?: (message: string) => void;
   setIsSaving: Dispatch<SetStateAction<boolean>>;
   setIsRecalculating: Dispatch<SetStateAction<boolean>>;
   setOriginalBlockIds: (value: string[]) => void;
@@ -317,15 +319,21 @@ export async function saveEditedSimulacro(
       }
 
       ctx.setExistingEntregasCount(list.length);
+      const recalculatedMessage =
+        list.length > 0
+          ? `¡Cambios guardados y puntajes recalculados para ${list.length} entrega(s)!`
+          : "¡Cambios guardados con éxito!";
       ctx.setSuccessMessage(
         list.length > 0
           ? `Cambios guardados y puntajes recalculados para ${list.length} entrega(s).`
           : "Cambios guardados. No hay entregas registradas todavía para recalcular."
       );
+      ctx.notifySaveSuccess?.(recalculatedMessage);
       return;
     }
 
     ctx.setSuccessMessage("¡Cambios del simulacro guardados correctamente!");
+    ctx.notifySaveSuccess?.("¡Cambios guardados con éxito!");
     ctx.router.refresh();
   } catch (err) {
     ctx.setErrorMessage(
@@ -505,6 +513,11 @@ export async function createSimulacro(ctx: SimulacroSaveContext) {
     }
 
     ctx.setSuccessMessage("¡Simulacro publicado correctamente! Redirigiendo...");
+    ctx.notifySaveSuccess?.("¡Simulacro publicado con éxito!");
+    // Deja ver el pop-up de confirmación antes de navegar al panel.
+    if (ctx.notifySaveSuccess) {
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+    }
     ctx.router.push("/admin");
     ctx.router.refresh();
   } catch (err) {

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { SaveSuccessModal } from "@/components/ui/SaveSuccessModal";
 import {
   TutorAvatar,
   type TutorAvatarEstado,
@@ -126,6 +127,9 @@ export default function AdminPersonalizacionPage() {
   >({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [savedModalMessage, setSavedModalMessage] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     const syncTimer = window.setTimeout(() => {
@@ -290,6 +294,7 @@ export default function AdminPersonalizacionPage() {
       setStatusMessage(
         "Marca blanca, mensajes y gama de colores guardados y aplicados en toda la plataforma."
       );
+      setSavedModalMessage("¡Personalización guardada con éxito!");
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Error guardando configuración."
@@ -364,6 +369,7 @@ export default function AdminPersonalizacionPage() {
       setStatusMessage(
         `Avatar "${card.titulo}" actualizado (${formatFileSizeKb(file.size)}).`
       );
+      setSavedModalMessage("¡Avatar actualizado con éxito!");
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Error subiendo avatar."
@@ -404,6 +410,7 @@ export default function AdminPersonalizacionPage() {
       setStatusMessage(
         `Avatar "${card.titulo}" restaurado al respaldo SVG/local por defecto.`
       );
+      setSavedModalMessage("¡Avatar restaurado con éxito!");
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Error restaurando avatar."
@@ -951,6 +958,12 @@ export default function AdminPersonalizacionPage() {
           </div>
         </section>
       </main>
+
+      <SaveSuccessModal
+        open={savedModalMessage !== null}
+        message={savedModalMessage ?? "¡Cambios guardados con éxito!"}
+        onFinished={() => setSavedModalMessage(null)}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { BeeMark } from "@/components/ui/BeeMark";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_LOGOUT_NAME } from "@/lib/brand";
+import { setLogoutOverlayActive } from "@/lib/authTransition";
 
 const STEP_1_MS = 850;
 const STEP_2_MS = 1700;
@@ -49,6 +50,7 @@ export function LogoutOverlay({ open, onFinished }: LogoutOverlayProps) {
     }
     if (startedRef.current) return;
     startedRef.current = true;
+    setLogoutOverlayActive(true);
 
     let cancelled = false;
     setPhase(0);
@@ -115,6 +117,19 @@ export function LogoutOverlay({ open, onFinished }: LogoutOverlayProps) {
       window.clearTimeout(finishTimer);
     };
   }, [open]);
+
+  // El overlay nunca persiste: al desmontar o cerrar, el estado global
+  // vuelve a `false` y se purga cualquier resto de almacenamiento.
+  useEffect(() => {
+    if (open) return;
+    setLogoutOverlayActive(false);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      setLogoutOverlayActive(false);
+    };
+  }, []);
 
   if (!open) return null;
 

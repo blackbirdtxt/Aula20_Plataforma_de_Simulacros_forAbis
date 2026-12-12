@@ -160,8 +160,12 @@ export function ExamTopBar({
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
-                <span>
-                  Mapa ({preguntasCount - blancosCount}/{preguntasCount})
+                <span className="whitespace-nowrap">
+                  Mapa
+                  <span className="hidden min-[420px]:inline">
+                    {" "}
+                    ({preguntasCount - blancosCount}/{preguntasCount})
+                  </span>
                 </span>
               </button>
             </div>
