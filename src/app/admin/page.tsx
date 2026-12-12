@@ -5,47 +5,37 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  BarChart3,
-  Calendar,
-  CalendarClock,
-  Check,
-  Clock,
-  Copy,
-  FileEdit,
-  Folder,
-  FolderPlus,
-  Layers,
   LogOut,
   Megaphone,
-  MessageCircle,
-  Pencil,
   Plus,
   RefreshCw,
-  Search,
   ShieldAlert,
-  ShieldCheck,
-  Trash2,
-  Users,
-  X,
 } from "lucide-react";
 import { usePlatformConfig } from "@/components/shared/PlatformConfigProvider";
 import { LogoutOverlay } from "@/components/shared/LogoutOverlay";
 import { BeeMark } from "@/components/ui/BeeMark";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { WhatsappSupportButton } from "@/components/shared/WhatsappSupportButton";
+import { DashboardKpiStrip } from "@/components/admin/dashboard/DashboardKpiStrip";
+import {
+  CreateFolderModal,
+  DeleteFolderModal,
+  FolderStatusOverlay,
+} from "@/components/admin/dashboard/FolderModals";
+import { FolderFilterBar } from "@/components/admin/dashboard/FolderFilterBar";
+import { SimulacroCard } from "@/components/admin/dashboard/SimulacroCard";
+import {
+  FOLDER_COLORS,
+  getEntregasCount,
+  getSimulacroStatus,
+  toLocalDateKey,
+  toLocalDateTimeInputValue,
+  type SimulacroWithStats,
+} from "@/components/admin/dashboard/dashboardUtils";
 import { ensureTutorConfigRow } from "@/lib/platformConfig";
 import { BRAND_STUDIOS } from "@/lib/brand";
 import { createClient } from "@/lib/supabase/client";
 import type { AvisoGlobal, CarpetaSimulacro, Simulacro } from "@/types/database";
-
-const FOLDER_COLORS = [
-  { label: "Índigo", value: "#4338ca" },
-  { label: "Esmeralda", value: "#059669" },
-  { label: "Ámbar", value: "#d97706" },
-  { label: "Rosa", value: "#e11d48" },
-  { label: "Cielo", value: "#0284c7" },
-  { label: "Violeta", value: "#7c3aed" },
-];
 
 const LOAD_TIMEOUT_MS = 8000;
 const CONNECTION_RETRY_DELAY_MS = 3000;
@@ -68,86 +58,6 @@ function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
       }
     );
   });
-}
-
-function toLocalDateKey(isoDate: string): string {
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate()
-  )}`;
-}
-
-type SimulacroWithStats = Simulacro & {
-  entregas_alumnos?: Array<{ count: number }>;
-};
-
-function getEntregasCount(simulacro: SimulacroWithStats): number {
-  const raw = simulacro.entregas_alumnos?.[0]?.count;
-  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
-}
-
-function getScoringSystemLabel(area: string | null): string {
-  const normalized = (area ?? "").toUpperCase();
-  if (normalized.includes("UNAC") || normalized.includes("MULTI-BLOQUE")) {
-    return "UNAC — Multi-Bloque";
-  }
-  if (
-    normalized.includes("UNMSM") ||
-    normalized.includes("CEPREUNMSM") ||
-    normalized.includes("ÁREA ")
-  ) {
-    return "UNMSM";
-  }
-  return "Libre";
-}
-
-type SimulacroStatus = "PROGRAMADO" | "EN CURSO" | "FINALIZADO";
-
-function getSimulacroStatus(
-  fechaInicioIso: string,
-  duracionMinutos: number,
-  nowMs: number,
-  modalidad?: "presencial" | "virtual" | null
-): SimulacroStatus {
-  const startMs = new Date(fechaInicioIso).getTime();
-  const endMs = startMs + duracionMinutos * 60_000;
-  if (nowMs < startMs) return "PROGRAMADO";
-  if (modalidad === "virtual") return "EN CURSO";
-  if (nowMs <= endMs) return "EN CURSO";
-  return "FINALIZADO";
-}
-
-function getStatusBadgeClass(status: SimulacroStatus): string {
-  if (status === "EN CURSO") {
-    return "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800";
-  }
-  if (status === "PROGRAMADO") {
-    return "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800";
-  }
-  return "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
-}
-
-function formatDateTimePeru(isoDate: string): string {
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) return isoDate;
-  return new Intl.DateTimeFormat("es-PE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
-function toLocalDateTimeInputValue(isoDate: string): string {
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const year = date.getFullYear();
-  const month = pad(date.getMonth() + 1);
-  const day = pad(date.getDate());
-  const hours = pad(date.getHours());
-  const minutes = pad(date.getMinutes());
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
 export default function AdminDashboardPage() {
@@ -665,6 +575,19 @@ export default function AdminDashboardPage() {
     }
   }
 
+  function handleOpenCreateFolder() {
+    setNewFolderName("");
+    setNewFolderColor(FOLDER_COLORS[0].value);
+    setShowCreateFolderModal(true);
+  }
+
+  function handleClearFilters() {
+    setSelectedFolderFilter("all");
+    setSearchQuery("");
+    setSelectedSalonFilter("all");
+    setSelectedDateFilter("");
+  }
+
   const folderMap = useMemo(() => {
     const map = new Map<string, CarpetaSimulacro>();
     for (const c of carpetas) {
@@ -895,61 +818,12 @@ export default function AdminDashboardPage() {
           </div>
         </header>
 
-        {/* Banda de Métricas Rápidas (KPI Strip) */}
-        <section
-          aria-label="Resumen de actividad"
-          className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3"
-        >
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Simulacros Creados
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                <Layers className="h-4 w-4" />
-              </span>
-            </div>
-            <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              {kpiSummary.totalSimulacros}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Activos / Programados
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                <CalendarClock className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2 flex items-center gap-2.5">
-              <p className="font-mono text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-                {kpiSummary.activosYProgramados}
-              </p>
-              {kpiSummary.enCursoCount > 0 ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  {kpiSummary.enCursoCount} en curso
-                </span>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Evaluaciones Rendidas
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                <Users className="h-4 w-4" />
-              </span>
-            </div>
-            <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              {kpiSummary.totalEvaluaciones}
-            </p>
-          </div>
-        </section>
+        <DashboardKpiStrip
+          totalSimulacros={kpiSummary.totalSimulacros}
+          activosYProgramados={kpiSummary.activosYProgramados}
+          enCursoCount={kpiSummary.enCursoCount}
+          totalEvaluaciones={kpiSummary.totalEvaluaciones}
+        />
 
         {loadError ? (
           <div
@@ -1020,167 +894,25 @@ export default function AdminDashboardPage() {
           )
         ) : (
           <div className="space-y-4">
-            {/* Barra de Carpetas estilo Google Classroom */}
-            <section
-              aria-label="Carpetas de simulacros"
-              className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter("all")}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-opacity ${
-                    selectedFolderFilter === "all"
-                      ? "border-brand bg-brand text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  }`}
-                >
-                  <Folder className="h-3.5 w-3.5" />
-                  <span>Todas</span>
-                  <span className="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
-                    {simulacros.length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter("none")}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-opacity ${
-                    selectedFolderFilter === "none"
-                      ? "border-brand bg-brand text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  }`}
-                >
-                  <span>Sin carpeta</span>
-                  <span className="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
-                    {folderCounts.sinCarpeta}
-                  </span>
-                </button>
-
-                {carpetas.map((carpeta) => {
-                  const isActive = selectedFolderFilter === carpeta.id;
-                  const count = folderCounts.counts.get(carpeta.id) ?? 0;
-                  return (
-                    <div
-                      key={carpeta.id}
-                      className={`inline-flex min-h-[38px] items-center rounded-full border pl-3 pr-1.5 text-xs font-bold transition-opacity ${
-                        isActive
-                          ? "border-brand bg-brand text-white"
-                          : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFolderFilter(carpeta.id)}
-                        className="inline-flex items-center gap-1.5 py-1 pr-1.5"
-                      >
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/50"
-                          style={{ backgroundColor: carpeta.color || "#4338ca" }}
-                        />
-                        <span className="max-w-[140px] truncate">
-                          {carpeta.nombre}
-                        </span>
-                        <span className="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
-                          {count}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFolderToDelete(carpeta)}
-                        title={`Eliminar carpeta ${carpeta.nombre}`}
-                        aria-label={`Eliminar carpeta ${carpeta.nombre}`}
-                        className={`ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-                          isActive
-                            ? "text-white/80 hover:bg-white/20 hover:text-white"
-                            : "text-slate-400 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-950/60 dark:hover:text-red-300"
-                        }`}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewFolderName("");
-                    setNewFolderColor(FOLDER_COLORS[0].value);
-                    setShowCreateFolderModal(true);
-                  }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-dashed border-brand-border bg-brand-soft px-3.5 text-xs font-bold text-brand-soft-text transition-opacity hover:opacity-85"
-                >
-                  <FolderPlus className="h-3.5 w-3.5" />
-                  <span>+ Nueva Carpeta</span>
-                </button>
-              </div>
-
-              {/* Indexador Instantáneo de Exámenes en memoria */}
-              <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-12 dark:border-slate-800">
-                <div className="relative sm:col-span-5">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar por título, carpeta o salón..."
-                    aria-label="Buscar simulacros"
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 pr-3 pl-9 text-sm text-slate-900 focus:border-brand focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <select
-                    value={selectedSalonFilter}
-                    onChange={(e) => setSelectedSalonFilter(e.target.value)}
-                    aria-label="Filtrar por salón"
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-900 focus:border-brand focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  >
-                    <option value="all">Todos los salones</option>
-                    {availableSalones.map((salonName) => (
-                      <option key={salonName} value={salonName}>
-                        {salonName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="relative sm:col-span-2">
-                  <Calendar className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400 sm:hidden" />
-                  <input
-                    type="date"
-                    value={selectedDateFilter}
-                    onChange={(e) => setSelectedDateFilter(e.target.value)}
-                    aria-label="Filtrar por fecha"
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm text-slate-900 focus:border-brand focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  />
-                </div>
-
-                <div className="flex items-center sm:col-span-2">
-                  {hasActiveFilters ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedFolderFilter("all");
-                        setSearchQuery("");
-                        setSelectedSalonFilter("all");
-                        setSelectedDateFilter("");
-                      }}
-                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      <span>Limpiar filtros</span>
-                    </button>
-                  ) : (
-                    <span className="w-full text-center font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {filteredSimulacros.length}{" "}
-                      {filteredSimulacros.length === 1 ? "examen" : "exámenes"}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </section>
+            <FolderFilterBar
+              carpetas={carpetas}
+              folderCounts={folderCounts}
+              simulacrosCount={simulacros.length}
+              selectedFolderFilter={selectedFolderFilter}
+              onSelectFolder={setSelectedFolderFilter}
+              onRequestDeleteFolder={setFolderToDelete}
+              onOpenCreateFolder={handleOpenCreateFolder}
+              searchQuery={searchQuery}
+              onChangeSearchQuery={setSearchQuery}
+              selectedSalonFilter={selectedSalonFilter}
+              onChangeSalonFilter={setSelectedSalonFilter}
+              availableSalones={availableSalones}
+              selectedDateFilter={selectedDateFilter}
+              onChangeDateFilter={setSelectedDateFilter}
+              hasActiveFilters={hasActiveFilters}
+              filteredCount={filteredSimulacros.length}
+              onClearFilters={handleClearFilters}
+            />
 
             {filteredSimulacros.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
@@ -1189,12 +921,7 @@ export default function AdminDashboardPage() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedFolderFilter("all");
-                    setSearchQuery("");
-                    setSelectedSalonFilter("all");
-                    setSelectedDateFilter("");
-                  }}
+                  onClick={handleClearFilters}
                   className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-hover"
                 >
                   Limpiar filtros
@@ -1202,483 +929,61 @@ export default function AdminDashboardPage() {
               </div>
             ) : (
               filteredSimulacros.map((simulacro) => {
-                const status = getSimulacroStatus(
-                  simulacro.fecha_inicio,
-                  simulacro.duracion_minutos,
-                  nowMs,
-                  simulacro.modalidad
-                );
-                const isEditing = editingId === simulacro.id;
-                const isConfirmingDelete = confirmDeleteId === simulacro.id;
-                const entregasCount = getEntregasCount(simulacro);
-                const scoringLabel = getScoringSystemLabel(simulacro.area);
                 const assignedFolder = simulacro.carpeta_id
                   ? folderMap.get(simulacro.carpeta_id)
                   : undefined;
-
-              return (
-                <article
-                  key={simulacro.id}
-                  className="gpu-smooth card-hover-lift animate-card-reveal rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-transform duration-150 hover:border-brand-border active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div className="flex flex-col gap-4">
-                    {/* Fila superior: estado, sistema de calificación y contador */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${getStatusBadgeClass(
-                            status
-                          )}`}
-                        >
-                          {status === "EN CURSO" ? (
-                            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                          ) : null}
-                          {status === "EN CURSO"
-                            ? "En curso"
-                            : status === "PROGRAMADO"
-                              ? "Programado"
-                              : "Finalizado"}
-                        </span>
-
-                        <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-soft-text">
-                          {scoringLabel}
-                        </span>
-
-                        {simulacro.area &&
-                        simulacro.area.trim() !== scoringLabel ? (
-                          <span className="inline-flex w-fit items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            {simulacro.area}
-                          </span>
-                        ) : null}
-
-                        {simulacro.restringir_padron ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Con padrón
-                          </span>
-                        ) : null}
-
-                        {assignedFolder ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: assignedFolder.color }}
-                            />
-                            {assignedFolder.nombre}
-                          </span>
-                        ) : null}
-
-                        {simulacro.salon ? (
-                          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            Salón: {simulacro.salon}
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-0.5 font-mono text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        <Users className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-                        <span>
-                          {entregasCount}{" "}
-                          {entregasCount === 1 ? "alumno" : "alumnos"}
-                        </span>
-                      </span>
-                    </div>
-
-                    {/* Bloque central: título y metadatos */}
-                    <div className="min-w-0">
-                      <h2 className="text-lg font-bold tracking-tight text-slate-900 break-words dark:text-slate-100">
-                        {simulacro.titulo}
-                      </h2>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-slate-600 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1.5">
-                          <CalendarClock className="h-4 w-4 text-slate-400" />
-                          <span>
-                            Inicio: {formatDateTimePeru(simulacro.fecha_inicio)}
-                          </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="h-4 w-4 text-slate-400" />
-                          <span>{simulacro.duracion_minutos} min</span>
-                        </span>
-                        <span className="font-mono text-xs text-slate-500 break-all dark:text-slate-400">
-                          /simulacro/{simulacro.slug}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Barra inferior de acciones dividida lógicamente */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/admin/resultados/${simulacro.id}`}
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 dark:bg-slate-100 dark:text-slate-900"
-                        >
-                          <BarChart3 className="h-4 w-4" />
-                          <span>Resultados</span>
-                        </Link>
-
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyWhatsappInvite(simulacro)}
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-sm font-semibold text-emerald-900 transition-opacity hover:opacity-90 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-                        >
-                          {copiedInviteId === simulacro.id ? (
-                            <>
-                              <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
-                              <span>Invitación copiada</span>
-                            </>
-                          ) : (
-                            <>
-                              <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
-                              <span>Invitación WhatsApp</span>
-                            </>
-                          )}
-                        </button>
-
-                        <Link
-                          href={`/admin/editar/${simulacro.id}`}
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-3.5 text-sm font-semibold text-brand-soft-text transition-opacity hover:opacity-90"
-                        >
-                          <FileEdit className="h-4 w-4" />
-                          <span>Editar examen</span>
-                        </Link>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            isEditing
-                              ? setEditingId(null)
-                              : startQuickEdit(simulacro)
-                          }
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          <Pencil className="h-4 w-4" />
-                          <span>Horario</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyLink(simulacro)}
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 transition-opacity hover:opacity-85 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          {copiedId === simulacro.id ? (
-                            <>
-                              <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                              <span className="text-emerald-800 dark:text-emerald-300">
-                                Copiado
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-4 w-4" />
-                              <span>Copiar enlace</span>
-                            </>
-                          )}
-                        </button>
-
-                        {carpetas.length > 0 ? (
-                          <select
-                            value={
-                              assignedFolder ? assignedFolder.id : ""
-                            }
-                            disabled={movingFolderSimId === simulacro.id}
-                            onChange={(e) =>
-                              void handleMoveSimulacroToFolder(
-                                simulacro.id,
-                                e.target.value
-                              )
-                            }
-                            aria-label={`Mover ${simulacro.titulo} a carpeta`}
-                            title="Mover a carpeta"
-                            className="min-h-[44px] max-w-[180px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-brand focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                          >
-                            <option value="">Mover a carpeta: Sin carpeta</option>
-                            {carpetas.map((carpeta) => (
-                              <option key={carpeta.id} value={carpeta.id}>
-                                {carpeta.nombre}
-                              </option>
-                            ))}
-                          </select>
-                        ) : null}
-                      </div>
-
-                      <div className="flex items-center">
-                        {isConfirmingDelete ? (
-                          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-2.5 py-1 dark:border-red-800 dark:bg-red-950/40">
-                            <span className="text-xs font-bold text-red-900 dark:text-red-200">
-                              ¿Eliminar simulacro?
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isDeletingId === simulacro.id}
-                              onClick={() =>
-                                void handleDeleteSimulacro(simulacro.id)
-                              }
-                              className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-red-700 px-3 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
-                            >
-                              {isDeletingId === simulacro.id
-                                ? "Eliminando..."
-                                : "Confirmar"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              aria-label="Cancelar eliminación"
-                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(simulacro.id)}
-                            title="Eliminar simulacro"
-                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 text-sm font-semibold text-red-700 transition-opacity hover:opacity-85 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-400"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            <span>Eliminar</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="mt-4 rounded-xl border border-brand-border bg-brand-soft p-4">
-                      <p className="text-sm font-bold text-brand-soft-text">
-                        Edición rápida de inicio y duración
-                      </p>
-                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Fecha y hora de inicio
-                          </label>
-                          <input
-                            type="datetime-local"
-                            value={editFechaInicio}
-                            onChange={(event) =>
-                              setEditFechaInicio(event.target.value)
-                            }
-                            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Duración (minutos)
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            value={editDuracion}
-                            onChange={(event) =>
-                              setEditDuracion(event.target.value)
-                            }
-                            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={isSavingEdit}
-                            onClick={() =>
-                              void handleSaveQuickEdit(simulacro.id)
-                            }
-                            className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
-                          >
-                            {isSavingEdit ? "Guardando..." : "Guardar"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingId(null)}
-                            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                          >
-                            Cancelar
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-                </article>
-              );
-            })
+                return (
+                  <SimulacroCard
+                    key={simulacro.id}
+                    simulacro={simulacro}
+                    nowMs={nowMs}
+                    assignedFolder={assignedFolder}
+                    carpetas={carpetas}
+                    isEditing={editingId === simulacro.id}
+                    editFechaInicio={editFechaInicio}
+                    editDuracion={editDuracion}
+                    isSavingEdit={isSavingEdit}
+                    isConfirmingDelete={confirmDeleteId === simulacro.id}
+                    isDeleting={isDeletingId === simulacro.id}
+                    isCopied={copiedId === simulacro.id}
+                    isInviteCopied={copiedInviteId === simulacro.id}
+                    isMoving={movingFolderSimId === simulacro.id}
+                    onCopyLink={handleCopyLink}
+                    onCopyWhatsappInvite={handleCopyWhatsappInvite}
+                    onStartQuickEdit={startQuickEdit}
+                    onCancelQuickEdit={() => setEditingId(null)}
+                    onChangeEditFechaInicio={setEditFechaInicio}
+                    onChangeEditDuracion={setEditDuracion}
+                    onSaveQuickEdit={handleSaveQuickEdit}
+                    onRequestDelete={setConfirmDeleteId}
+                    onCancelDelete={() => setConfirmDeleteId(null)}
+                    onConfirmDelete={handleDeleteSimulacro}
+                    onMoveToFolder={handleMoveSimulacroToFolder}
+                  />
+                );
+              })
             )}
           </div>
         )}
       </main>
 
-      {/* Modal: Crear Nueva Carpeta */}
-      {showCreateFolderModal ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-create-folder-title"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2">
-              <h2
-                id="modal-create-folder-title"
-                className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-slate-100"
-              >
-                <FolderPlus className="h-5 w-5 text-brand" />
-                <span>Nueva Carpeta</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreateFolderModal(false)}
-                aria-label="Cerrar modal"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <CreateFolderModal
+        open={showCreateFolderModal}
+        folderName={newFolderName}
+        onChangeFolderName={setNewFolderName}
+        color={newFolderColor}
+        onChangeColor={setNewFolderColor}
+        onSubmit={handleCreateFolder}
+        onClose={() => setShowCreateFolderModal(false)}
+      />
 
-            <form onSubmit={handleCreateFolder} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="new-folder-name"
-                  className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300"
-                >
-                  Nombre de la carpeta *
-                </label>
-                <input
-                  id="new-folder-name"
-                  type="text"
-                  required
-                  autoFocus
-                  value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  placeholder="Ej. CEPRE UNAC, Ciclo Regular"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-brand focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                />
-              </div>
+      <DeleteFolderModal
+        folder={folderToDelete}
+        onCancel={() => setFolderToDelete(null)}
+        onConfirm={() => void handleConfirmDeleteFolder()}
+      />
 
-              <div>
-                <span className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Color identificador
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {FOLDER_COLORS.map((colorOption) => {
-                    const selected = newFolderColor === colorOption.value;
-                    return (
-                      <button
-                        key={colorOption.value}
-                        type="button"
-                        onClick={() => setNewFolderColor(colorOption.value)}
-                        title={colorOption.label}
-                        aria-label={colorOption.label}
-                        className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform ${
-                          selected
-                            ? "scale-110 border-slate-900 dark:border-white"
-                            : "border-transparent opacity-85 hover:opacity-100"
-                        }`}
-                        style={{ backgroundColor: colorOption.value }}
-                      >
-                        {selected ? (
-                          <Check className="h-4 w-4 text-white" />
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateFolderModal(false)}
-                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-hover"
-                >
-                  Crear carpeta
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Modal: Confirmación de Eliminación de Carpeta */}
-      {folderToDelete ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-delete-folder-title"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-            <h2
-              id="modal-delete-folder-title"
-              className="text-base font-extrabold text-slate-900 dark:text-slate-100"
-            >
-              ¿Eliminar carpeta &ldquo;{folderToDelete.nombre}&rdquo;?
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Los exámenes dentro de esta carpeta{" "}
-              <strong className="text-slate-900 dark:text-white">
-                NO se borrarán
-              </strong>
-              ; pasarán automáticamente a{" "}
-              <strong className="text-slate-900 dark:text-white">
-                &ldquo;Sin carpeta&rdquo;
-              </strong>
-              .
-            </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setFolderToDelete(null)}
-                className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmDeleteFolder()}
-                className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-700"
-              >
-                Sí, eliminar carpeta
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Popup de Estado Obligatorio con puntos en ola */}
-      {folderActionStatus ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-7 py-6 text-center shadow-lg dark:border-slate-700 dark:bg-slate-900">
-            <div className="mb-3 flex items-center gap-2">
-              <span
-                className="loading-wave-char h-3 w-3 rounded-full bg-brand"
-                style={{ animationDelay: "0ms" }}
-              />
-              <span
-                className="loading-wave-char h-3 w-3 rounded-full bg-brand"
-                style={{ animationDelay: "140ms" }}
-              />
-              <span
-                className="loading-wave-char h-3 w-3 rounded-full bg-brand"
-                style={{ animationDelay: "280ms" }}
-              />
-            </div>
-            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {folderActionStatus.message}
-            </p>
-          </div>
-        </div>
-      ) : null}
+      <FolderStatusOverlay message={folderActionStatus?.message ?? null} />
       <LogoutOverlay
         open={isLoggingOut}
         onFinished={() => {
