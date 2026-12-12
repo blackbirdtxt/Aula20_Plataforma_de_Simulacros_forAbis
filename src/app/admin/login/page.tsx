@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/client";
 import { BeeMark } from "@/components/ui/BeeMark";
 import { LoginOverlay } from "@/components/ui/LoginOverlay";
 import { resetLogoutTransitionState } from "@/lib/authTransition";
+import { resetDemoWelcomeShown } from "@/lib/demoMode";
 import {
   BRAND_EMAIL_PLACEHOLDER,
   BRAND_STUDIOS,
@@ -95,6 +96,8 @@ function AdminLoginForm() {
       const redirectTo = getSafeRedirectPath(searchParams.get("redirectTo"));
       window.setTimeout(() => {
         resetLogoutTransitionState();
+        // Nueva sesión: la bienvenida + tour Demo se relanzarán en el panel.
+        resetDemoWelcomeShown();
         router.replace(redirectTo);
         router.refresh();
       }, 1150);

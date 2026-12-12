@@ -2,7 +2,13 @@
 
 export const DEMO_EMAIL = "demo@abibee.pe";
 
-export const DEMO_TOUR_STORAGE_KEY = "abibee_demo_tour_seen_v1";
+/**
+ * Clave de sessionStorage (NO localStorage): la bienvenida + tour automático
+ * se muestran en CADA inicio de sesión con la cuenta Demo. sessionStorage
+ * vive mientras la pestaña esté abierta y se limpia además en SIGNED_IN,
+ * garantizando el arranque inmediato en cada login sin volverse permanente.
+ */
+export const DEMO_WELCOME_STORAGE_KEY = "abibee_demo_welcome_shown_v1";
 
 export const DEMO_SANDBOX_MESSAGE =
   "Modo Demo: los simulacros de muestra están protegidos para otros invitados, pero puedes crear nuevos o probar todas las funciones libremente.";
@@ -23,31 +29,35 @@ export function isDemoUser(user: DemoUserLike | null | undefined): boolean {
   return user.user_metadata?.is_demo === true;
 }
 
-/** Marca el tour guiado como visto (se puede reiniciar con el botón "Tour Guiado"). */
-export function markDemoTourSeen(): void {
+/** Marca la bienvenida de esta sesión como mostrada (sessionStorage). */
+export function markDemoWelcomeShown(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(DEMO_TOUR_STORAGE_KEY, "1");
+    window.sessionStorage.setItem(DEMO_WELCOME_STORAGE_KEY, "1");
   } catch {
-    // Storage bloqueado: el tour simplemente se iniciará manualmente.
+    // Storage bloqueado: la bienvenida podría repetirse al navegar,
+    // pero el tour sigue siendo relanzable con el botón "Repetir Tour".
   }
 }
 
-/** ¿Ya se mostró el tour automático en este navegador? */
-export function isDemoTourSeen(): boolean {
+/** ¿Ya se mostró la bienvenida en esta sesión/pestaña? */
+export function isDemoWelcomeShown(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(DEMO_TOUR_STORAGE_KEY) === "1";
+    return window.sessionStorage.getItem(DEMO_WELCOME_STORAGE_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-/** Reinicia el tour para poder repetirlo con el botón "Tour Guiado". */
-export function resetDemoTour(): void {
+/**
+ * Limpia la marca de sesión (sessionStorage). Se invoca al recibir SIGNED_IN
+ * para que cada inicio de sesión con la cuenta Demo reabra la bienvenida.
+ */
+export function resetDemoWelcomeShown(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(DEMO_TOUR_STORAGE_KEY);
+    window.sessionStorage.removeItem(DEMO_WELCOME_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }

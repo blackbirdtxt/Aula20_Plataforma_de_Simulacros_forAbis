@@ -27,12 +27,13 @@ import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import {
   DemoSpotlightTour,
   DemoTopBadge,
+  DemoWelcomeCard,
 } from "@/components/admin/DemoSpotlightTour";
 import {
-  isDemoTourSeen,
   isDemoUser,
-  markDemoTourSeen,
-  resetDemoTour,
+  isDemoWelcomeShown,
+  markDemoWelcomeShown,
+  resetDemoWelcomeShown,
   TOUR_EXPAND_SIDEBAR_EVENT,
 } from "@/lib/demoMode";
 import {
@@ -62,6 +63,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [showFirstVisitIntro, setShowFirstVisitIntro] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -138,7 +140,8 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
   }, [isLoginRoute, refreshConfig]);
 
   // Cierre de sesión a prueba de residuos: cualquier SIGNED_IN resetea
-  // el overlay efímero (login tras logout, reingreso, multi-pestaña).
+  // el overlay efímero (login tras logout, reingreso, multi-pestaña) y
+  // prepara la bienvenida Demo para el nuevo inicio de sesión.
   useEffect(() => {
     try {
       const supabase = createClient();
@@ -147,10 +150,11 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       } = supabase.auth.onAuthStateChange((event) => {
         if (event === "SIGNED_IN") {
           resetLogoutTransitionState();
-          setIsLoggingOut(false);
+          resetDemoWelcomeShown();
         }
         if (event === "SIGNED_OUT") {
           resetLogoutTransitionState();
+          resetDemoWelcomeShown();
         }
       });
       return () => {
@@ -162,17 +166,37 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Modo Demo: tour automático la primera vez que se entra al panel.
+  // Modo Demo: bienvenida con arranque automático del tour en CADA inicio
+  // de sesión (sessionStorage, nunca localStorage permanente).
   useEffect(() => {
-    if (!isDemo || isLoginRoute || tourOpen) return;
-    if (isDemoTourSeen()) return;
+    if (!isDemo || isLoginRoute || welcomeOpen || tourOpen) return;
+    if (isDemoWelcomeShown()) return;
+    if (showInitialLoading) return;
     if (!pathname.startsWith("/admin")) return;
     const timer = window.setTimeout(() => {
-      markDemoTourSeen();
-      setTourOpen(true);
-    }, 1100);
+      markDemoWelcomeShown();
+      setWelcomeOpen(true);
+    }, 800);
     return () => window.clearTimeout(timer);
-  }, [isDemo, isLoginRoute, tourOpen, pathname]);
+  }, [
+    isDemo,
+    isLoginRoute,
+    welcomeOpen,
+    tourOpen,
+    showInitialLoading,
+    pathname,
+  ]);
+
+  // La bienvenida lanza automáticamente el Spotlight Walkthrough tras 1.5 s
+  // (o de inmediato con "Comenzar Tour"; "Omitir" cancela el auto-arranque).
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    const timer = window.setTimeout(() => {
+      setWelcomeOpen(false);
+      setTourOpen(true);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [welcomeOpen]);
 
   // El tour puede necesitar expandir el menú lateral si está colapsado.
   useEffect(() => {
@@ -483,28 +507,29 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
           <ThemeToggle className="min-h-[40px] px-2.5" />
         </div>
 
-        {/* Insignia Demo + Tour Guiado (barra superior del panel) */}
+        {/* Insignia Demo + Repetir Tour (barra superior del panel) */}
         {isDemo && !showInitialLoading ? (
           <div className="flex items-center justify-center border-b border-amber-200/70 bg-gradient-to-r from-amber-50/90 via-white to-violet-50/90 px-4 py-2 dark:border-amber-500/20 dark:via-slate-900 dark:from-amber-500/5 dark:to-violet-500/5">
-            <DemoTopBadge
-              onStartTour={() => {
-                resetDemoTour();
-                setTourOpen(true);
-              }}
-            />
+            <DemoTopBadge onStartTour={() => setTourOpen(true)} />
           </div>
         ) : null}
 
         <div className="min-w-0 flex-1">{children}</div>
       </div>
 
+      <DemoWelcomeCard
+        open={welcomeOpen}
+        onStart={() => {
+          setWelcomeOpen(false);
+          setTourOpen(true);
+        }}
+        onSkip={() => setWelcomeOpen(false)}
+      />
+
       <DemoSpotlightTour
         key={tourOpen ? "tour-open" : "tour-closed"}
         open={tourOpen}
-        onFinish={() => {
-          markDemoTourSeen();
-          setTourOpen(false);
-        }}
+        onFinish={() => setTourOpen(false)}
       />
 
       <LogoutOverlay

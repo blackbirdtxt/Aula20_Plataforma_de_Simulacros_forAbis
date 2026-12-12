@@ -52,9 +52,9 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: "personalizacion",
     selector: '[data-tour="personalizacion"]',
     href: "/admin/personalizacion",
-    title: "Personalización de Marca",
+    title: "Personalización y Listo para Usar",
     description:
-      "Adapta la plataforma con tu identidad propia: colores, nombre de institución y avatares que verán tus alumnos en cada evaluación.",
+      "Adapta la plataforma con tu identidad propia: colores, nombre de institución y avatares que verán tus alumnos. Al terminar, explora libremente: puedes crear simulacros de prueba y abrir todas las vistas.",
   },
 ];
 
@@ -297,7 +297,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
-          style={{ boxShadow: "0 0 0 9999px rgba(15, 23, 42, 0.74)" }}
+          style={{ boxShadow: "0 0 0 9999px rgba(15, 23, 42, 0.75)" }}
         />
       )}
 
@@ -389,7 +389,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
               onClick={goNext}
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-bold text-white transition-[background-color,transform] hover:bg-brand-hover active:scale-[0.98]"
             >
-              <span>{isLastStep ? "Finalizar" : "Siguiente"}</span>
+              <span>{isLastStep ? "Finalizar Tour" : "Siguiente"}</span>
               {isLastStep ? (
                 <PlayCircle className="h-4 w-4" />
               ) : (
@@ -467,8 +467,8 @@ interface DemoTopBadgeProps {
 }
 
 /**
- * Insignia elegante "Cuenta Demo · Plan Pro" + botón "Tour Guiado"
- * para la barra superior del panel.
+ * Insignia elegante "Cuenta Demo · Plan Pro" + botón "Repetir Tour"
+ * para la barra superior del modo Demo.
  */
 export function DemoTopBadge({ onStartTour }: DemoTopBadgeProps) {
   return (
@@ -483,8 +483,80 @@ export function DemoTopBadge({ onStartTour }: DemoTopBadgeProps) {
         className="inline-flex min-h-[30px] items-center gap-1 rounded-full bg-amber-500 px-3 text-[11px] leading-none font-extrabold text-white transition-[background-color,transform] hover:bg-amber-600 active:scale-[0.97]"
       >
         <PlayCircle className="h-3.5 w-3.5" />
-        <span>Tour Guiado</span>
+        <span>Repetir Tour</span>
       </button>
+    </div>
+  );
+}
+
+interface DemoWelcomeCardProps {
+  open: boolean;
+  onStart: () => void;
+  onSkip: () => void;
+}
+
+/**
+ * Tarjeta de bienvenida rápida de la Cuenta Demo, sobre fondo atenuado.
+ * Se muestra en cada inicio de sesión Demo y lanza automáticamente el
+ * Spotlight Walkthrough (el auto-arranque a 1.5 s lo gestiona el shell).
+ */
+export function DemoWelcomeCard({ open, onStart, onSkip }: DemoWelcomeCardProps) {
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="demo-welcome-title"
+      className="fixed inset-0 z-[128] flex items-center justify-center p-4"
+    >
+      <div className="save-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-[3px]" />
+
+      <div className="save-modal-in relative w-full max-w-md rounded-2xl border border-amber-200/90 bg-white p-6 text-center shadow-2xl dark:border-amber-500/30 dark:bg-slate-900">
+        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+          <BeeMark className="h-14 w-14" animatedWings />
+        </div>
+
+        <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+          <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
+          Cuenta Demo · Plan Pro
+        </div>
+
+        <h2
+          id="demo-welcome-title"
+          className="mt-3 text-xl font-extrabold tracking-tight text-slate-900 break-words dark:text-slate-100"
+        >
+          ¡Bienvenido a AbiBee Studios!
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 break-words dark:text-slate-300">
+          Estás explorando una Cuenta Demo con acceso Pro completo. Te
+          mostramos en 5 pasos rápidos cómo crear, compartir y analizar tus
+          simulacros.
+        </p>
+
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <button
+            type="button"
+            onClick={onStart}
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white transition-[background-color,transform] hover:bg-brand-hover active:scale-[0.98]"
+          >
+            <PlayCircle className="h-4.5 w-4.5" />
+            <span>Comenzar Tour</span>
+          </button>
+          <button
+            type="button"
+            onClick={onSkip}
+            className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            Omitir
+          </button>
+        </div>
+
+        <p className="mt-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+          El tour comenzará automáticamente en unos segundos · Podrás repetirlo
+          desde el botón &quot;Repetir Tour&quot;
+        </p>
+      </div>
     </div>
   );
 }
