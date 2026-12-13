@@ -47,15 +47,29 @@ export function BeeLoader({
       } ${className}`}
     >
       <div className="gpu-smooth relative flex h-28 w-28 items-center justify-center">
+        {/* Doble aro girando en sentidos opuestos (animación GPU explícita) */}
         <span
           aria-hidden="true"
-          className="bee-loader-ring absolute inset-0 rounded-full"
+          className="abibee-orbit-ring absolute inset-0 rounded-full border-[3px] border-transparent"
+          style={{
+            borderTopColor: "#F59E0B",
+            borderRightColor: "rgba(217, 119, 6, 0.55)",
+            borderBottomColor: "rgba(245, 158, 11, 0.22)",
+          }}
         />
         <span
           aria-hidden="true"
-          className="absolute inset-2 rounded-full border border-amber-200/70 bg-gradient-to-br from-amber-50 to-violet-50 dark:border-amber-500/20 dark:from-amber-500/10 dark:to-violet-500/10"
+          className="abibee-orbit-ring abibee-orbit-ring-reverse absolute inset-2 rounded-full border-2 border-transparent"
+          style={{
+            borderTopColor: "#D97706",
+            borderBottomColor: "rgba(245, 158, 11, 0.35)",
+          }}
         />
-        <div className="bee-loader-float relative flex items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="absolute inset-3 rounded-full border border-amber-200/70 bg-gradient-to-br from-amber-50 to-violet-50 dark:border-amber-500/20 dark:from-amber-500/10 dark:to-violet-500/10"
+        />
+        <div className="abibee-bee-float relative flex items-center justify-center">
           <BeeMark className="h-16 w-16" animatedWings />
         </div>
       </div>

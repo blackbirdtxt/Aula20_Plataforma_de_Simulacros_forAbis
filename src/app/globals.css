@@ -151,14 +151,16 @@ body {
   .bee-wing,
   .bee-loader-float,
   .bee-loader-ring,
-  .save-spin-ring,
-  .save-phase-swap,
+  .abibee-orbit-ring,
+  .abibee-bee-float,
+  .abibee-pop-spring,
+  .abibee-shockwave,
+  .abibee-spark,
+  .abibee-progress-fill,
   .save-modal-in,
   .save-modal-out,
-  .save-backdrop,
-  .save-check-path,
   .toast-popover,
-  .demo-spotlight-target,
+  .demo-tour-frame,
   .demo-tour-card,
   .demo-badge-glow,
   .btn-tactile,
@@ -176,10 +178,6 @@ body {
 
   .btn-tactile:active {
     transform: none;
-  }
-
-  .save-check-path {
-    stroke-dashoffset: 0;
   }
 
   .card-hover-lift:hover {
@@ -460,7 +458,7 @@ body {
 }
 
 .bee-loader-float {
-  animation: beeFloat 2.4s ease-in-out infinite;
+  animation: abibee-bee-float 2.2s ease-in-out infinite;
   will-change: transform;
 }
 
@@ -473,7 +471,7 @@ body {
     var(--brand-primary) 55%,
     transparent
   );
-  animation: beeRingSpin 1.6s linear infinite;
+  animation: abibee-orbit-spin 1.5s linear infinite;
   will-change: transform;
 }
 
@@ -487,30 +485,6 @@ body {
 /* ============================================================
    Pop-up de guardado (SaveSuccessModal) — solo transform/opacity
    ============================================================ */
-
-@keyframes saveGoldenSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(1080deg);
-  }
-}
-
-@keyframes savePhaseSwap {
-  0% {
-    opacity: 0;
-    transform: scale(0.72);
-  }
-  55% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
 
 @keyframes saveModalIn {
   from {
@@ -534,33 +508,6 @@ body {
   }
 }
 
-@keyframes saveBackdropIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes saveCheckDraw {
-  from {
-    stroke-dashoffset: 30;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-.save-spin-ring {
-  animation: saveGoldenSpin 1100ms cubic-bezier(0.45, 0.05, 0.35, 1) forwards;
-  will-change: transform;
-}
-
-.save-phase-swap {
-  animation: savePhaseSwap 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
 .save-modal-in {
   animation: saveModalIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -569,14 +516,124 @@ body {
   animation: saveModalOut 260ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
-.save-backdrop {
-  animation: saveBackdropIn 220ms ease-out both;
+/* ============================================================
+   Animaciones AbiBee explícitas (GPU: transform/opacity/stroke)
+   Definidas FUERA de capas de Tailwind: nunca se purgan.
+   ============================================================ */
+
+@keyframes abibee-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.save-check-path {
-  stroke-dasharray: 30;
-  stroke-dashoffset: 30;
-  animation: saveCheckDraw 420ms cubic-bezier(0.22, 1, 0.36, 1) 140ms forwards;
+@keyframes abibee-bee-float {
+  0%,
+  100% {
+    transform: translate3d(0, 2px, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0) scale(1.05);
+  }
+}
+
+@keyframes abibee-pop-spring {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  78% {
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes abibee-shockwave {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes abibee-check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes abibee-spark-fly {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -30px, 0) scale(0.4);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -56px, 0) scale(1.05);
+  }
+}
+
+@keyframes abibee-progress-run {
+  from {
+    transform: translate3d(-120%, 0, 0);
+  }
+  to {
+    transform: translate3d(430%, 0, 0);
+  }
+}
+
+.abibee-orbit-ring {
+  animation: abibee-orbit-spin 1.4s linear infinite;
+  will-change: transform;
+}
+
+.abibee-orbit-ring-reverse {
+  animation-direction: reverse;
+}
+
+.abibee-bee-float {
+  animation: abibee-bee-float 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.abibee-pop-spring {
+  animation: abibee-pop-spring 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  will-change: transform, opacity;
+}
+
+.abibee-shockwave {
+  animation: abibee-shockwave 700ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+  will-change: transform, opacity;
+}
+
+.abibee-spark {
+  animation: abibee-spark-fly 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.abibee-progress-fill {
+  animation: abibee-progress-run 1.15s cubic-bezier(0.45, 0.05, 0.35, 1)
+    infinite;
+  will-change: transform;
 }
 
 /* ============================================================
@@ -600,29 +657,32 @@ body {
 }
 
 /* ============================================================
-   Tour guiado Demo (spotlight) — marco dorado pulsante
+   Tour guiado Demo (spotlight) — marco dorado de alto contraste
+   El oscurecimiento total lo aplica el overlay SVG con máscara;
+   este marco solo decora el recorte con glow ámbar pulsante.
    ============================================================ */
 
-@keyframes demoSpotlightPulse {
+@keyframes demoFramePulse {
   0%,
   100% {
     box-shadow:
-      0 0 0 9999px rgba(15, 23, 42, 0.75),
-      0 0 0 3px rgba(245, 158, 11, 0.95),
-      0 0 0 10px rgba(245, 158, 11, 0.28);
+      0 0 0 4px rgba(245, 158, 11, 0.28),
+      0 0 36px rgba(245, 158, 11, 0.65);
   }
   50% {
     box-shadow:
-      0 0 0 9999px rgba(15, 23, 42, 0.75),
-      0 0 0 3px rgba(245, 158, 11, 1),
-      0 0 0 16px rgba(245, 158, 11, 0.12);
+      0 0 0 7px rgba(245, 158, 11, 0.4),
+      0 0 56px rgba(245, 158, 11, 0.85);
   }
 }
 
-.demo-spotlight-target {
-  border-radius: 14px;
-  animation: demoSpotlightPulse 1.5s ease-in-out infinite;
-  transition: all 380ms cubic-bezier(0.22, 1, 0.36, 1);
+.demo-tour-frame {
+  animation: demoFramePulse 1.6s ease-in-out infinite;
+  transition:
+    top 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 380ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: top, left, width, height;
 }
 

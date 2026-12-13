@@ -70,3 +70,33 @@ export function requestSidebarExpandedForTour(): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(TOUR_EXPAND_SIDEBAR_EVENT));
 }
+
+/* ============================================================
+   Venta directa desde la Demo (conversión a cuenta propia)
+   ============================================================ */
+
+/** Mensaje prellenado del CTA de venta directa. */
+export const DEMO_SALES_WHATSAPP_MESSAGE =
+  "Hola, acabo de probar la Demo de AbiBee Studios y quiero activar mi cuenta.";
+
+function sanitizeWhatsAppNumber(raw: string): string {
+  // Limpia espacios, "+", paréntesis, guiones y puntos: solo dígitos.
+  return raw.replace(/[\s+()\-.]/g, "");
+}
+
+/**
+ * Enlace de WhatsApp para activar una cuenta real desde la Demo.
+ * Usa NEXT_PUBLIC_WHATSAPP_NUMBER si está definida (solo dígitos con código
+ * de país, ej. "51987654321"); si no, devuelve un enlace válido
+ * https://wa.me/?text=... que abre WhatsApp con el mensaje prellenado.
+ */
+export function getSalesWhatsappUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "";
+  const digits = sanitizeWhatsAppNumber(raw);
+  const text = encodeURIComponent(DEMO_SALES_WHATSAPP_MESSAGE);
+
+  if (/^\d{8,15}$/.test(digits)) {
+    return `https://wa.me/${digits}?text=${text}`;
+  }
+  return `https://wa.me/?text=${text}`;
+}

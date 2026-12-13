@@ -150,17 +150,31 @@ export function LogoutOverlay({ open, onFinished }: LogoutOverlayProps) {
       style={{ backgroundColor: "var(--app-bg)" }}
     >
       <div className="relative flex h-28 w-28 items-center justify-center">
+        {/* Doble aro girando en sentidos opuestos (animación GPU explícita) */}
         <span
           aria-hidden="true"
-          className="bee-loader-ring absolute inset-0 rounded-full"
+          className="abibee-orbit-ring absolute inset-0 rounded-full border-[3px] border-transparent"
+          style={{
+            borderTopColor: "#F59E0B",
+            borderRightColor: "rgba(217, 119, 6, 0.55)",
+            borderBottomColor: "rgba(245, 158, 11, 0.22)",
+          }}
         />
         <span
           aria-hidden="true"
-          className="absolute inset-2 rounded-full bg-gradient-to-br from-amber-50 to-violet-50 dark:from-amber-500/10 dark:to-violet-500/10"
+          className="abibee-orbit-ring abibee-orbit-ring-reverse absolute inset-2 rounded-full border-2 border-transparent"
+          style={{
+            borderTopColor: "#D97706",
+            borderBottomColor: "rgba(245, 158, 11, 0.35)",
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="absolute inset-3 rounded-full bg-gradient-to-br from-amber-50 to-violet-50 dark:from-amber-500/10 dark:to-violet-500/10"
         />
 
         {phase < 2 ? (
-          <div className="bee-loader-float relative">
+          <div className="abibee-bee-float relative">
             <BeeMark className="h-16 w-16" animatedWings />
           </div>
         ) : (

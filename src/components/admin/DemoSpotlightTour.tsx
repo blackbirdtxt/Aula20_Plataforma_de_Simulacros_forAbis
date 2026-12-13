@@ -1,10 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, PlayCircle, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, PlayCircle, Sparkles, X } from "lucide-react";
 import { BeeMark } from "@/components/ui/BeeMark";
 import { createClient } from "@/lib/supabase/client";
+import { getSalesWhatsappUrl } from "@/lib/demoMode";
 
 export interface DemoTourStep {
   id: string;
@@ -163,8 +172,12 @@ function requestSidebarExpand() {
 
 /**
  * Spotlight Walkthrough interactivo de la cuenta Demo.
- * - El foco morfea (top/left/width/height, 380ms cubic-bezier) y sigue al
- *   objetivo con ResizeObserver + scroll/resize + re-medición ligera.
+ * - Oscurecimiento TOTAL del resto de la pantalla: overlay SVG de pantalla
+ *   completa con máscara dinámica (recorte redondeado sobre el elemento
+ *   data-tour activo), montado por portal en document.body con z-[9998]
+ *   para que ningún `contain`/`overflow`/`z-index` del dashboard interfiera.
+ * - Marco dorado de alto contraste que se desliza (380ms cubic-bezier) y
+ *   sigue al objetivo con ResizeObserver + scroll/resize + re-medición.
  * - La tarjeta nunca tapa el elemento señalado ni sale del viewport
  *   (móvil 360px y escritorio 1440px) e incluye una flecha hacia el foco.
  */
@@ -178,6 +191,9 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     return { w: window.innerWidth, h: window.innerHeight };
   });
   const [cardH, setCardH] = useState(0);
+
+  const rawMaskId = useId();
+  const maskId = `abibee-tour-mask-${rawMaskId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   const pendingPollRef = useRef<number | null>(null);
   const resizeObserverRef = useRef<{
@@ -518,7 +534,8 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     return { top, left, width: cardWidth, placement: chosen.placement, arrow };
   }, [rect, cardH, viewport]);
 
-  if (!open) return null;
+  // El portal se monta solo en cliente (document.body no existe en SSR).
+  if (!open || typeof document === "undefined") return null;
 
   const arrowBorderClass =
     layout.placement === "bottom"
@@ -531,36 +548,78 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
             ? "border-r border-t"
             : "";
 
-  return (
+  const frameTransition =
+    "top 380ms cubic-bezier(0.22, 1, 0.36, 1), left 380ms cubic-bezier(0.22, 1, 0.36, 1), width 380ms cubic-bezier(0.22, 1, 0.36, 1), height 380ms cubic-bezier(0.22, 1, 0.36, 1)";
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Tour guiado de AbiBee Studios"
-      className="fixed inset-0 z-[130]"
+      className="fixed inset-0 z-[9998]"
     >
-      {/* Objetivo iluminado: halo dorado pulsante + oscurecido global (morphing 380ms) */}
+      {/* Oscurecimiento real del 100% del resto de la pantalla:
+          overlay SVG de pantalla completa con máscara dinámica. Solo el
+          recorte del elemento data-tour activo queda iluminado. */}
+      {rect ? (
+        <svg
+          aria-hidden="true"
+          onClick={finish}
+          className="pointer-events-auto fixed inset-0 h-screen w-screen"
+          width="100%"
+          height="100%"
+        >
+          <defs>
+            <mask
+              id={maskId}
+              maskUnits="userSpaceOnUse"
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+            >
+              <rect width="100%" height="100%" fill="white" />
+              <rect
+                x={rect.left}
+                y={rect.top}
+                width={rect.width}
+                height={rect.height}
+                rx="16"
+                fill="black"
+                style={{ transition: frameTransition }}
+              />
+            </mask>
+          </defs>
+          <rect
+            width="100%"
+            height="100%"
+            fill="rgba(2, 6, 23, 0.84)"
+            mask={`url(#${maskId})`}
+          />
+        </svg>
+      ) : (
+        <div
+          aria-hidden="true"
+          onClick={finish}
+          className="pointer-events-auto fixed inset-0"
+          style={{ backgroundColor: "rgba(2, 6, 23, 0.84)" }}
+        />
+      )}
+
+      {/* Marco dorado de alto contraste que se desliza suavemente (380ms) */}
       {rect ? (
         <div
           aria-hidden="true"
-          className="demo-spotlight-target pointer-events-none absolute"
+          className="demo-tour-frame pointer-events-none absolute rounded-2xl border-2 border-amber-400"
           style={{
             top: rect.top,
             left: rect.left,
             width: rect.width,
             height: rect.height,
-            borderRadius: 14,
+            transition: frameTransition,
           }}
         />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ boxShadow: "0 0 0 9999px rgba(15, 23, 42, 0.75)" }}
-        />
-      )}
-
-      {/* Clic fuera de la tarjeta → finalizar el tour */}
-      <div className="absolute inset-0" onClick={finish} aria-hidden="true" />
+      ) : null}
 
       {/* Tarjeta flotante responsiva con flecha hacia el objetivo */}
       <div
@@ -657,6 +716,19 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
           </div>
         </div>
 
+        {/* CTA de venta directa (Paso 6): pasar de la Demo a cuenta propia */}
+        {isLastStep ? (
+          <a
+            href={getSalesWhatsappUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-tactile mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 px-4 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 hover:from-amber-400 hover:to-emerald-400"
+          >
+            <Sparkles className="h-4.5 w-4.5" />
+            <span>Activar mi cuenta</span>
+          </a>
+        ) : null}
+
         <div className="mt-4 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -693,7 +765,8 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -771,6 +844,15 @@ export function DemoTopBadge({ onStartTour }: DemoTopBadgeProps) {
         <PlayCircle className="h-3.5 w-3.5" />
         <span>Repetir Tour</span>
       </button>
+      <a
+        href={getSalesWhatsappUrl()}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn-tactile inline-flex min-h-[30px] items-center gap-1 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 px-3 text-[11px] leading-none font-extrabold text-white shadow-xs shadow-emerald-600/40 hover:from-emerald-400 hover:to-emerald-500"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        <span>Activar mi cuenta</span>
+      </a>
     </div>
   );
 }
