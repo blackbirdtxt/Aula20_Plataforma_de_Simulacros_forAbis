@@ -120,9 +120,62 @@ const CARD_GAP_PX = 16;
 const VIEWPORT_MARGIN_PX = 12;
 const HIGHLIGHT_PADDING_PX = 8;
 const MEASURE_INTERVAL_MS = 150;
+/** Umbral de scroll inteligente: debajo de este ancho se reserva margen. */
+const SMART_SCROLL_MAX_WIDTH_PX = 768;
+/** Separación mínima entre la tarjeta y el recorte dorado en móvil. */
+const CARD_CLEARANCE_GAP_PX = 16;
+/** Selector de respaldo: botón de menú móvil (siempre visible y centrable). */
+const MOBILE_MENU_BTN_SELECTOR = '[data-tour="mobile-menu-btn"]';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * Contenedor ancestro con scroll real (el bloqueo del body desactiva el
+ * scroll de la ventana, así que el desplazamiento se aplica al contenedor).
+ */
+function getScrollParent(element: Element | null): HTMLElement | null {
+  try {
+    let node: HTMLElement | null = element?.parentElement ?? null;
+    while (node && node !== document.body) {
+      const style = window.getComputedStyle(node);
+      const overflowY = style.overflowY;
+      if (
+        (overflowY === "auto" ||
+          overflowY === "scroll" ||
+          overflowY === "overlay") &&
+        node.scrollHeight > node.clientHeight + 1
+      ) {
+        return node;
+      }
+      node = node.parentElement;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * ¿El elemento es medible y está dentro del viewport (con área visible)?
+ * Evita que el foco dorado apunte a elementos colapsados o fuera de pantalla.
+ */
+function isElementVisibleInViewport(element: Element): boolean {
+  try {
+    const box = element.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return false;
+    if (box.right < 0 || box.bottom < 0) return false;
+    if (
+      box.left > window.innerWidth ||
+      box.top > window.innerHeight
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -262,6 +315,35 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     });
   }, []);
 
+  /**
+   * Resolución segura del objetivo por paso. En móvil (<768px), si el
+   * enlace del sidebar (Paso 6) está oculto dentro del menú colapsado
+   * (ancho 0 o fuera de pantalla), abre el drawer automáticamente y, en
+   * tanto aparece, apunta al botón de menú móvil: el foco nunca apunta a
+   * una esquina vacía.
+   */
+  const resolveTargetElement = useCallback(
+    (tourStep: DemoTourStep): Element | null => {
+      const isMobile = window.innerWidth < SMART_SCROLL_MAX_WIDTH_PX;
+      const needsDrawerFallback =
+        isMobile && tourStep.id === "sidebar-branding";
+      const element = findTargetElement(tourStep.selector);
+      if (element) {
+        if (needsDrawerFallback && !isElementVisibleInViewport(element)) {
+          requestSidebarExpand();
+          return findTargetElement(MOBILE_MENU_BTN_SELECTOR);
+        }
+        return element;
+      }
+      if (needsDrawerFallback) {
+        requestSidebarExpand();
+        return findTargetElement(MOBILE_MENU_BTN_SELECTOR);
+      }
+      return null;
+    },
+    [findTargetElement]
+  );
+
   const disconnectObserver = useCallback(() => {
     resizeObserverRef.current?.observer.disconnect();
     resizeObserverRef.current = null;
@@ -300,7 +382,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
 
     const initialTimer = window.setTimeout(() => {
       if (cancelled) return;
-      const element = findTargetElement(step.selector);
+      const element = resolveTargetElement(step);
       if (element) {
         observeElement(element);
         if (lastScrolledElRef.current !== element) {
@@ -329,7 +411,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     // Re-medición continua: sigue el scroll suave y los cambios de layout.
     const interval = window.setInterval(() => {
       if (cancelled) return;
-      const element = findTargetElement(step.selector);
+      const element = resolveTargetElement(step);
       if (element) {
         observeElement(element);
         if (lastScrolledElRef.current !== element) {
@@ -359,6 +441,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
     open,
     step,
     findTargetElement,
+    resolveTargetElement,
     measureRect,
     observeElement,
     disconnectObserver,
@@ -408,6 +491,65 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
       observer.disconnect();
     };
   }, [open]);
+
+  // Desplazamiento inteligente en móvil (<768px): antes de fijar la tarjeta
+  // se verifica si hay espacio libre suficiente arriba (rect.top - 16) o
+  // abajo (viewport - rect.bottom - 16) para colocarla SIN tocar jamás el
+  // recorte dorado (rect ya incluye padding de 8px). Si ambos lados quedan
+  // estrechos, se desplaza la página (window.scrollBy suave, o el contenedor
+  // con scroll real) para ubicar el objetivo en el tercio superior (si hay
+  // contenido debajo) o en el tercio inferior, liberando espacio limpio.
+  useEffect(() => {
+    if (!open || !rect || viewport.w >= SMART_SCROLL_MAX_WIDTH_PX) return;
+    const vh = viewport.h || window.innerHeight;
+    const cardHeight = cardH || 260;
+    const spaceAbove = rect.top - CARD_CLEARANCE_GAP_PX;
+    const spaceBelow = vh - (rect.top + rect.height) - CARD_CLEARANCE_GAP_PX;
+    if (spaceAbove >= cardHeight || spaceBelow >= cardHeight) return;
+
+    const element = findTargetElement(step.selector);
+    if (!element) return;
+
+    const scroller = getScrollParent(element);
+    const viewportTop = scroller ? scroller.getBoundingClientRect().top : 0;
+    const viewportBottom = scroller
+      ? scroller.getBoundingClientRect().bottom
+      : vh;
+    const contentBelow = scroller
+      ? scroller.scrollTop + scroller.clientHeight <
+        scroller.scrollHeight - 4
+      : window.scrollY + vh <
+        document.documentElement.scrollHeight - 4;
+    const contentAbove = scroller
+      ? scroller.scrollTop > 4
+      : window.scrollY > 4;
+
+    const applyScroll = (delta: number) => {
+      if (Math.abs(delta) < 8) return;
+      if (scroller) {
+        scroller.scrollBy({ top: delta, behavior: "smooth" });
+        return;
+      }
+      // El bloqueo del body impide el scroll de la ventana: se libera
+      // momentáneamente y se restaura al terminar el desplazamiento suave.
+      const previous = document.body.style.overflow;
+      document.body.style.overflow = "";
+      window.scrollBy({ top: delta, behavior: "smooth" });
+      window.setTimeout(() => {
+        document.body.style.overflow = previous;
+      }, 650);
+    };
+
+    if (contentBelow) {
+      // Objetivo en el tercio superior → espacio limpio debajo para la tarjeta.
+      applyScroll(Math.round(rect.top - (viewportTop + vh / 6)));
+    } else if (contentAbove) {
+      // Objetivo en el tercio inferior → espacio limpio encima de la tarjeta.
+      applyScroll(
+        Math.round(rect.top + rect.height - (viewportBottom - vh / 6))
+      );
+    }
+  }, [open, rect, cardH, viewport, step.selector, findTargetElement]);
 
   const finish = useCallback(() => {
     onFinish();
@@ -462,7 +604,8 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
       vw - m * 2,
       isMobile ? 340 : CARD_WIDTH_PX
     );
-    const estimatedCardH = Math.max(cardH || 0, 250);
+    // Tarjeta compacta en móvil: menos altura reservada antes de medir.
+    const estimatedCardH = Math.max(cardH || 0, isMobile ? 210 : 250);
 
     if (!rect) {
       return {
@@ -625,7 +768,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
       <div
         ref={cardRef}
         role="document"
-        className="demo-tour-card absolute rounded-2xl border border-amber-200/80 bg-white p-5 shadow-2xl dark:border-amber-500/30 dark:bg-slate-900"
+        className="demo-tour-card absolute rounded-2xl border border-amber-200/80 bg-white p-3.5 shadow-2xl sm:p-5 dark:border-amber-500/30 dark:bg-slate-900"
         style={{
           top: layout.top,
           left: layout.left,
@@ -648,8 +791,8 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
 
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
-              <BeeMark className="h-7 w-7" animatedWings />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-100 to-violet-100 ring-1 ring-amber-200/70 sm:h-10 sm:w-10 dark:from-amber-500/15 dark:to-violet-500/15 dark:ring-amber-500/20">
+              <BeeMark className="h-6 w-6 sm:h-7 sm:w-7" animatedWings />
             </div>
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
@@ -676,12 +819,12 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
           </button>
         </div>
 
-        <p className="mt-3 text-sm leading-relaxed text-slate-600 break-words dark:text-slate-300">
+        <p className="mt-2 text-[13px] leading-relaxed text-slate-600 break-words sm:mt-3 sm:text-sm dark:text-slate-300">
           {step.description}
         </p>
 
         {/* Progreso: pasos clicables + barra ámbar */}
-        <div className="mt-4">
+        <div className="mt-3 sm:mt-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
               Paso {stepIndex + 1} de {DEMO_TOUR_STEPS.length}
@@ -708,7 +851,7 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
               ))}
             </div>
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 sm:mt-2 dark:bg-slate-800">
             <div
               className="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-500 transition-[width] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{ width: `${progressPct}%` }}
@@ -722,44 +865,44 @@ export function DemoSpotlightTour({ open, onFinish }: DemoSpotlightTourProps) {
             href={getSalesWhatsappUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn-tactile mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 px-4 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 hover:from-amber-400 hover:to-emerald-400"
+            className="btn-tactile mt-3 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 px-3 text-[13px] font-extrabold text-white shadow-lg shadow-emerald-600/30 hover:from-amber-400 hover:to-emerald-400 sm:mt-4 sm:min-h-[46px] sm:px-4 sm:text-sm"
           >
-            <Sparkles className="h-4.5 w-4.5" />
+            <Sparkles className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             <span>Activar mi cuenta</span>
           </a>
         ) : null}
 
-        <div className="mt-4 flex items-center justify-between gap-2">
+        <div className="mt-3 flex items-center justify-between gap-2 sm:mt-4">
           <button
             type="button"
             onClick={goPrev}
             disabled={stepIndex === 0}
-            className="btn-tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="btn-tactile inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4 shrink-0" />
             <span>Anterior</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={finish}
-              className="btn-tactile inline-flex min-h-[42px] items-center rounded-xl px-3 text-sm font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              className="btn-tactile inline-flex min-h-[38px] items-center rounded-xl px-2.5 text-[13px] font-semibold text-slate-500 hover:text-slate-800 sm:min-h-[42px] sm:px-3 sm:text-sm dark:text-slate-400 dark:hover:text-slate-200"
             >
               Omitir
             </button>
             <button
               type="button"
               onClick={goNext}
-              className="btn-tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-hover"
+              className="btn-tactile inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-brand px-3 text-[13px] font-bold text-white hover:bg-brand-hover sm:min-h-[42px] sm:gap-1.5 sm:px-4 sm:text-sm"
             >
               <span>
                 {isLastStep ? "Explorar Demo Libremente" : "Siguiente"}
               </span>
               {isLastStep ? (
-                <PlayCircle className="h-4 w-4" />
+                <PlayCircle className="h-4 w-4 shrink-0" />
               ) : (
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4 shrink-0" />
               )}
             </button>
           </div>
@@ -831,26 +974,26 @@ interface DemoTopBadgeProps {
  */
 export function DemoTopBadge({ onStartTour }: DemoTopBadgeProps) {
   return (
-    <div className="demo-badge-glow inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-gradient-to-r from-amber-50 to-violet-50 py-1 pr-1.5 pl-3 shadow-xs dark:border-amber-500/30 dark:from-amber-500/10 dark:to-violet-500/10">
-      <span className="inline-flex items-center gap-1.5 text-[11px] leading-none font-extrabold tracking-wide text-amber-800 dark:text-amber-300">
-        <BeeMark className="h-4 w-4" />
-        <span>Cuenta Demo · Plan Pro</span>
+    <div className="demo-badge-glow flex w-full max-w-full items-center justify-center gap-1.5 rounded-full border border-amber-300/80 bg-gradient-to-r from-amber-50 to-violet-50 py-1 pr-1.5 pl-2.5 shadow-xs sm:gap-2 sm:pr-1.5 sm:pl-3 dark:border-amber-500/30 dark:from-amber-500/10 dark:to-violet-500/10">
+      <span className="inline-flex min-w-0 shrink items-center gap-1 text-[11px] leading-none font-extrabold tracking-wide text-amber-800 sm:gap-1.5 dark:text-amber-300">
+        <BeeMark className="h-4 w-4 shrink-0" />
+        <span className="truncate">Cuenta Demo · Plan Pro</span>
       </span>
       <button
         type="button"
         onClick={onStartTour}
-        className="btn-tactile inline-flex min-h-[30px] items-center gap-1 rounded-full bg-amber-500 px-3 text-[11px] leading-none font-extrabold text-white hover:bg-amber-600"
+        className="btn-tactile inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full bg-amber-500 px-2.5 text-[11px] leading-none font-extrabold whitespace-nowrap text-white hover:bg-amber-600 sm:px-3"
       >
-        <PlayCircle className="h-3.5 w-3.5" />
+        <PlayCircle className="h-3.5 w-3.5 shrink-0" />
         <span>Repetir Tour</span>
       </button>
       <a
         href={getSalesWhatsappUrl()}
         target="_blank"
         rel="noopener noreferrer"
-        className="btn-tactile inline-flex min-h-[30px] items-center gap-1 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 px-3 text-[11px] leading-none font-extrabold text-white shadow-xs shadow-emerald-600/40 hover:from-emerald-400 hover:to-emerald-500"
+        className="btn-tactile inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 px-2.5 text-[11px] leading-none font-extrabold whitespace-nowrap text-white shadow-xs shadow-emerald-600/40 hover:from-emerald-400 hover:to-emerald-500 sm:px-3"
       >
-        <Sparkles className="h-3.5 w-3.5" />
+        <Sparkles className="h-3.5 w-3.5 shrink-0" />
         <span>Activar mi cuenta</span>
       </a>
     </div>

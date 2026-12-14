@@ -298,7 +298,10 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
       : []),
   ];
 
-  const renderSidebarContent = (isCollapsedDesktop: boolean) => {
+  const renderSidebarContent = (
+    isCollapsedDesktop: boolean,
+    isDrawer = false
+  ) => {
     const labelBase =
       "min-w-0 truncate whitespace-nowrap transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]";
     const labelState = isCollapsedDesktop
@@ -404,6 +407,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
           >
             <ThemeToggle
               compact={isCollapsedDesktop}
+              alwaysShowLabel={isDrawer}
               className={
                 isCollapsedDesktop
                   ? "w-11 px-0"
@@ -484,7 +488,7 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             >
               <X className="h-4 w-4" />
             </button>
-            {renderSidebarContent(false)}
+            {renderSidebarContent(false, true)}
           </aside>
         </div>
       ) : null}
@@ -497,14 +501,15 @@ export function AdminSidebarShell({ children }: { children: ReactNode }) {
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Abrir menú"
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            data-tour="mobile-menu-btn"
+            className="inline-flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="truncate text-sm font-extrabold text-app-text">
+          <span className="min-w-0 truncate text-sm font-extrabold text-app-text">
             {BRAND_STUDIOS}
           </span>
-          <ThemeToggle className="min-h-[40px] px-2.5" />
+          <ThemeToggle className="shrink-0" />
         </div>
 
         {/* Insignia Demo + Repetir Tour (barra superior del panel) */}
